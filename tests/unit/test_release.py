@@ -135,6 +135,41 @@ directory.mkdir(parents=True)
         with self.assertRaisesRegex(ValueError, "differ"):
             release.metadata(self.work)
 
+    def test_published_notes_lead_with_current_summary_and_preserve_build_identity(self):
+        version = release.project_version()
+        package = self.work / f"{release.PACKAGE}-{version}-py_0.conda"
+        package.write_bytes(b"fixture")
+        data = release.metadata(self.work, save=True)
+        summary = (ROOT / "docs" / "releases" / f"v{version}.md").read_text().strip()
+        with patch.dict(os.environ, GITHUB_REPOSITORY="owner/repo", SOURCE_CI="11", GITHUB_RUN_ID="22"):
+            with patch.object(release, "api", return_value=None), patch.object(subprocess, "run") as create:
+                release.publish_notes(self.work)
+                notes = create.call_args.kwargs["input"]
+            visible, details = notes.split("<details>")
+            self.assertTrue(summary and visible.startswith(summary + "\n"))
+            self.assertIn(f"{release.PACKAGE}={version}=py_0", visible)
+            self.assertIn(f"gwflow=={release.MIN_GWFLOW}", visible)
+            self.assertIn(f"/tree/v{version}/example", visible)
+            for key in ("filename", "conda_sha256", "source", "image_ref", "sif_sha256", "fingerprint"):
+                self.assertIn(data[key], details)
+            for run in ("11", "22"):
+                self.assertIn(f"/actions/runs/{run}", details)
+            existing = dict(tag_name=data["tag"], name=data["tag"], target_commitish=data["source"],
+                            draft=False, body=notes)
+            with patch.object(release, "api", return_value=existing), patch.object(subprocess, "run") as create:
+                release.publish_notes(self.work)
+                create.assert_not_called()
+
+    def test_missing_or_blank_summary_names_the_file_to_write(self):
+        with patch.object(release, "ROOT", self.work):
+            path = self.work / "docs/releases/v9.0.0.md"
+            path.parent.mkdir(parents=True)
+            for content in (None, "  \n"):
+                if content is not None:
+                    path.write_text(content)
+                with self.assertRaisesRegex(ValueError, "docs/releases/v9.0.0.md"):
+                    release.release_summary("v9.0.0")
+
     def test_channel_versions_exclude_prereleases_and_deduplicate_floor(self):
         def selected(versions):
             data = {"files": [{"version": v, "basename": "noarch/gwflow-" + v, "labels": ["main"]}

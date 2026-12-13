@@ -190,30 +190,58 @@ def publish_conda(directory):
             raise ValueError("Uploaded package missing from Anaconda.org")
 
 
+def release_summary(tag):
+    path = ROOT / "docs" / "releases" / f"{tag}.md"
+    if path.is_file():
+        summary = path.read_text(encoding="utf-8").strip()
+        if summary:
+            return summary
+    raise ValueError(f"Write a release summary in {path.relative_to(ROOT)}")
+
+
+def render_notes(data, repo, source_ci, release_run):
+    tag = data["tag"]
+    source = data["source"]
+    url = f"https://github.com/{repo}"
+    return f"""{release_summary(tag)}
+
+## Install
+
+On x86-64 Linux with Apptainer, create and activate the tested Conda environment.
+
+```bash
+conda create -n mapping-{data['version']} --override-channels \\
+  -c MOMA-AUH -c gwforg -c conda-forge \\
+  python=3.12 'gwflow=={MIN_GWFLOW}' '{ORG}::{PACKAGE}={data['version']}={data['build']}'
+conda activate mapping-{data['version']}
+```
+
+Start with the [example workflow]({url}/tree/{tag}/example) to set up your sample and reference. On a cluster, the frontend and workers need access to the same image cache. [Shared cache setup]({url}/blob/{tag}/README.md#install-for-a-workflow)
+
+<details>
+<summary>Build details and verification</summary>
+
+| Item | Value |
+| --- | --- |
+| Source commit | [`{source[:7]}`]({url}/commit/{source}) |
+| Conda package | `{data['filename']}` |
+| Conda SHA-256 | `{data['conda_sha256']}` |
+| Registry image | `{data['image_ref']}` |
+| SIF SHA-256 | `{data['sif_sha256']}` |
+| Image build fingerprint | `{data['fingerprint']}` |
+
+[Source CI]({url}/actions/runs/{source_ci}) · [Release and channel installation tests]({url}/actions/runs/{release_run})
+
+</details>
+"""
+
+
 def publish_notes(directory):
     data = metadata(directory)
     tag = data["tag"]
     source = data["source"]
     repo = os.environ["GITHUB_REPOSITORY"]
-    notes = f"""Source commit `{source}`. Package version `{data['version']}`, build `{data['build']}`.
-Conda file `{data['filename']}` has SHA-256 `{data['conda_sha256']}`.
-Image fingerprint `{data['fingerprint']}`.
-Registry image `{data['image_ref']}`.
-SIF SHA-256 `{data['sif_sha256']}`.
-
-Install on x86-64 Linux. gwflow pulls the packaged image automatically when the cache is cold.
-
-```bash
-conda create -n mapping-{data['version']} --override-channels -c MOMA-AUH -c gwforg -c conda-forge \\
-  python=3.12 gwflow={MIN_GWFLOW} MOMA-AUH::{PACKAGE}={data['version']}={data['build']}
-```
-
-If the default image cache is not shared, set `GWFLOW_IMAGE_CACHE` to a directory at the same path on the frontend and all workers. For a private image, configure Apptainer credentials on the frontend before the first pull.
-
-[Default-branch CI](https://github.com/{repo}/actions/runs/{os.environ['SOURCE_CI']})
-
-[Installed-package test evidence](https://github.com/{repo}/actions/runs/{os.environ['GITHUB_RUN_ID']})
-"""
+    notes = render_notes(data, repo, os.environ["SOURCE_CI"], os.environ["GITHUB_RUN_ID"])
     old = api("releases/tags/" + quote(tag, safe=""), missing=True)
     if old is not None:
         if (old["tag_name"] != tag or old["name"] != tag or old["target_commitish"] != source

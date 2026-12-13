@@ -15,6 +15,7 @@ The hosted Ubuntu jobs install native x86-64 Apptainer. They need access to GitH
 ## Qualify the source
 
 1. Set the intended version in `pyproject.toml`. Check the Conda build number and string in `conda-recipe/meta.yaml`.
+   Write the opening of the GitHub release notes in `docs/releases/v<version>.md` as part of the same PR. Lead with what workflow users can do or what changes for them. Include any upgrade steps, access requirements, or compatibility changes they need to act on. The publisher adds the tested install command, the workflow example, and a collapsed section with checksums and test evidence. See [the v0.1.0 summary](releases/v0.1.0.md) for an example.
 2. Leave `src/gwflow_dna_read_alignment/image-manifest.json` equal to `{}`.
 3. Merge the reviewed change through the protected default branch.
 4. Wait for the default-branch push run of `ci.yml` to complete successfully.
@@ -41,6 +42,8 @@ The upload job compares any existing Anaconda.org distribution with the saved ch
 Open the existing tagged run. Inspect the failed job and its logs. Correct the transient credential, registry, channel-indexing, or runner issue. Rerun the failed jobs in the same run. Request a rerun only when authorized to execute the workflow.
 
 A complete rerun also checks for the original `sif-candidate` and `release-package` artifacts by run ID. It verifies saved checksums and source identities. The workflow reuses any matching remote SIF, Conda distribution, or release. A conflict stops publication. Investigate it before deciding on a new release identity. Keep saved artifacts available through the retry period.
+
+The v0.1.0 release description was edited after publication. Rerunning the notes job from that tag would report a conflict because it compares the live description with its original text.
 
 ## Use a released build
 
