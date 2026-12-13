@@ -1,6 +1,6 @@
 # Qualify and publish a mapping release
 
-The source version identifies a local development build. A maintainer chooses the next release version and tag. The release workflow starts when GitHub receives a protected version tag.
+The version in `pyproject.toml` sets the package version and its matching release tag. The release workflow starts when GitHub receives that protected tag.
 
 ## Prepare access
 
@@ -8,7 +8,7 @@ Enable Actions for the repository. Keep the default workflow token read-only. Pr
 
 Give GitHub Actions in this repository access to the GHCR package `gwflow-dna-read-alignment` in the MOMA-AUH organization. The image upload job requests `packages: write`. The image lookup and installation checks request `packages: read`. Keep the `build-<fingerprint>` tags and their manifests while any supported Conda build references their digests. If you make the image public later, test an anonymous digest pull at that time.
 
-Create the GitHub environment `anaconda-release`. Limit its deployments to protected release tags. Store a scoped `ANACONDA_API_TOKEN` in that environment. Give the token upload access for the mapping package in the MOMA-AUH Anaconda.org channel. Only the Conda upload job uses it. The release notes job requests `contents: write`.
+Configure the GitHub environment `anaconda-release` to allow deployments only from tags matching `v*`. Store `ANACONDA_API_TOKEN` as a GitHub Actions repository secret. Give the token upload access for the mapping package in the MOMA-AUH Anaconda.org channel. The Conda upload job uses the environment and reads the repository secret. The release notes job requests `contents: write`.
 
 The hosted Ubuntu jobs install native x86-64 Apptainer. They need access to GitHub, GHCR, Docker Hub, and the Conda channels. They use synthetic reads and references. Each worker process uses a SIF file staged on its host.
 
