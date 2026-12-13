@@ -13,7 +13,7 @@ conda install --override-channels -c MOMA-AUH -c gwforg -c conda-forge \
     "gwflow=${gwflow_version}" "MOMA-AUH::gwflow-dna-read-alignment=${task_version}=${task_build}"
 ```
 
-The published build records the exact alignment image. On the first preview or run, gwflow pulls the image into its shared cache. Workers use the cached SIF. The default cache is `~/.cache/gwflow/images`. If that path is not shared, set `GWFLOW_IMAGE_CACHE` to a directory at the same path on the frontend and all workers. For a private image, configure Apptainer credentials on the frontend before the first pull. [Released build setup](docs/releasing.md#use-a-released-build)
+The published build records the exact alignment image. On the first preview or run, gwflow pulls the public image into its shared cache. Workers use the cached SIF. The default cache is `~/.cache/gwflow/images`. If that path is not shared, set `GWFLOW_IMAGE_CACHE` to a directory at the same path on the frontend and all workers. [Released build setup](docs/releasing.md#use-a-released-build)
 
 To use a development checkout, activate your workflow environment with gwflow already installed. Run this command from the root of the task repository. Pass an absolute SIF path as `image=` when you call `align_reads`. To build a SIF from the checkout, follow the [local build instructions](#build-and-test-locally).
 

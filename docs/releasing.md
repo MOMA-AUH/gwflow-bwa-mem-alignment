@@ -47,4 +47,4 @@ The v0.1.0 release description was edited after publication. Rerunning the notes
 
 ## Use a released build
 
-Use the exact channel, version, build, and gwflow version in the GitHub release notes. The installed package supplies its digest-pinned ORAS reference to gwflow. The frontend needs registry access on the first pull. Future releases require the image to be readable anonymously. Set `GWFLOW_IMAGE_CACHE` if the default cache path is not shared with the workers. Follow the [job preview steps](../README.md#size-and-preview-jobs).
+Use the exact channel, version, build, and gwflow version in the GitHub release notes. The installed package supplies its digest-pinned ORAS reference to gwflow. The frontend downloads the public image anonymously on the first pull. Set `GWFLOW_IMAGE_CACHE` if the default cache path is not shared with the workers. Follow the [job preview steps](../README.md#size-and-preview-jobs).
