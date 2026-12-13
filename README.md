@@ -106,7 +106,7 @@ For a separately authorized run, submit with `gwflow -b slurm run`. Follow its e
 
 ## Build and test locally
 
-Use this section to build a development package and its SIF from the checkout. The development Conda package is `gwflow-dna-read-alignment=0.2.1.dev0=py_0`.
+Use this section to build a local Conda package and its SIF from the checkout.
 
 Run the following commands in Bash from the repository root. Set `scratch_root` to an existing absolute directory on shared storage. Choose a directory visible to the workflow and all workers. Build the image on a node with Apptainer build support and access to Docker Hub and the Conda channels.
 
@@ -126,11 +126,11 @@ conda run -p "$build_dir/tools" conda-build --no-anaconda-upload "${channels[@]}
     --output-folder "$build_dir/channel" "$build_dir/source/conda-recipe"
 conda create -y -p "$build_dir/env" --override-channels -c "file://$build_dir/channel" \
     -c MOMA-AUH -c gwforg -c conda-forge \
-    'python=3.12' 'gwflow=1.1.0' 'gwflow-dna-read-alignment=0.2.1.dev0=py_0'
+    'python=3.12' 'gwflow=1.1.0' 'gwflow-dna-read-alignment=0.1.0=py_0'
 conda activate "$build_dir/env"
 ```
 
-The build copies working-tree sources. The image definition pins the base image by digest and installs the tools in the `alignment` Conda environment. The image includes the locked tool versions and SHA-256 checksums at `/opt/alignment.lock`. The development package has an empty image manifest.
+The build copies working-tree sources. The image definition pins the base image by digest and installs the tools in the `alignment` Conda environment. The image includes the locked tool versions and SHA-256 checksums at `/opt/alignment.lock`. The local package has an empty image manifest.
 
 To try the sample workflow with your own inputs, copy the three files from [`example/`](example/) into a shared run directory. Rename `inputs.example.toml` to `inputs.toml`. Fill in the sample, FASTQs, reference files, and job requests. Use the same `ALIGNMENT_SIF` and follow the [Slurm preview steps](#size-and-preview-jobs).
 
