@@ -138,7 +138,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      packages: read
     env: *image-identity
     steps:
       - uses: actions/checkout@v7
@@ -154,14 +153,9 @@ jobs:
           name: release-package
           path: ${{ runner.temp }}/package
       - run: python3 scripts/release.py verify "$RUNNER_TEMP/package"
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/alignment_image.py pull "$RUNNER_TEMP/alignment.sif"
+      - run: python3 scripts/alignment_image.py pull "$RUNNER_TEMP/alignment.sif"
       - name: Run installed unit tests and the full synthetic fixture
         shell: bash -el {0}
-        env:
-          APPTAINER_DOCKER_USERNAME: ${{ github.actor }}
-          APPTAINER_DOCKER_PASSWORD: ${{ github.token }}
         run: |
           bash scripts/validate-package.sh "$RUNNER_TEMP"/package/*.conda \
             "$RUNNER_TEMP/alignment.sif" "$RUNNER_TEMP/qualification" 1.1.0
@@ -211,7 +205,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      packages: read
     env: *image-identity
     steps:
       - uses: actions/checkout@v7
@@ -227,14 +220,9 @@ jobs:
           name: release-package
           path: ${{ runner.temp }}/package
       - run: python3 scripts/release.py verify "$RUNNER_TEMP/package"
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/alignment_image.py pull "$RUNNER_TEMP/alignment.sif"
+      - run: python3 scripts/alignment_image.py pull "$RUNNER_TEMP/alignment.sif"
       - name: Install from the public channel and run the installed fixture
         shell: bash -el {0}
-        env:
-          APPTAINER_DOCKER_USERNAME: ${{ github.actor }}
-          APPTAINER_DOCKER_PASSWORD: ${{ github.token }}
         run: |
           bash scripts/validate-package.sh "$RUNNER_TEMP"/package/*.conda \
             "$RUNNER_TEMP/alignment.sif" "$RUNNER_TEMP/channel-test" 1.1.0 channel

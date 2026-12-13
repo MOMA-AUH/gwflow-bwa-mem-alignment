@@ -192,15 +192,13 @@ def publish(directory):
         transfer(["push", str(directory / "alignment.sif"), f"{REGISTRY}:{tag}"])
         digest = resolve(tag)
     ref = f"{REGISTRY}@{digest}"
+    package = subprocess.check_output([
+        "gh", "api", "orgs/MOMA-AUH/packages/container/gwflow-dna-read-alignment"], text=True)
+    visibility = json.loads(package)["visibility"]
+    if visibility != "public":
+        raise ValueError(f"Release images must be public. GHCR reports {visibility!r} for {NAME}.")
     with tempfile.TemporaryDirectory() as temp:
-        pull(ref, Path(temp) / "registry.sif", saved["sif_sha256"])
-        package = subprocess.check_output([
-            "gh", "api", "orgs/MOMA-AUH/packages/container/gwflow-dna-read-alignment"], text=True)
-        visibility = json.loads(package)["visibility"]
-        if visibility == "public":
-            pull(ref, Path(temp) / "anonymous.sif", saved["sif_sha256"], anonymous=True)
-        elif visibility not in {"private", "internal"}:
-            raise ValueError(f"Unknown GHCR package visibility: {visibility}")
+        pull(ref, Path(temp) / "anonymous.sif", saved["sif_sha256"], anonymous=True)
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
         print(f"image_ref={ref}\nsif_sha={saved['sif_sha256']}\nfingerprint={saved['fingerprint']}", file=out)
 
@@ -213,6 +211,6 @@ if __name__ == "__main__":
     elif action == "publish":
         publish(path)
     elif action == "pull":
-        pull(os.environ["IMAGE_REF"], path, os.environ["SIF_SHA"])
+        pull(os.environ["IMAGE_REF"], path, os.environ["SIF_SHA"], anonymous=True)
     else:
         sys.exit("Expected ci, prepare, publish, or pull")

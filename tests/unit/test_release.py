@@ -123,6 +123,34 @@ directory.mkdir(parents=True)
                         with self.assertRaises(HTTPError):
                             alignment_image.resolve("build-test")
 
+    def test_image_publication_requires_public_visibility_and_a_verified_anonymous_pull(self):
+        digest = "sha256:" + "1" * 64
+        ref = f"{alignment_image.REGISTRY}@{digest}"
+        saved = {"fingerprint": "3" * 64, "cache_digest": digest, "sif_sha256": "2" * 64}
+        output = self.work / "outputs"
+        with (
+            patch.object(alignment_image, "verify", return_value=saved),
+            patch.object(alignment_image, "resolve", return_value=digest),
+            patch.object(subprocess, "check_output") as package,
+            patch.object(alignment_image, "pull") as pull,
+            patch.dict(os.environ, GITHUB_OUTPUT=str(output)),
+        ):
+            for visibility in ("private", "internal"):
+                package.return_value = json.dumps({"visibility": visibility})
+                with self.subTest(visibility=visibility), self.assertRaisesRegex(ValueError, "must be public"):
+                    alignment_image.publish(self.work)
+                self.assertFalse(output.exists())
+            pull.assert_not_called()
+            package.return_value = '{"visibility":"public"}'
+            pull.side_effect = ValueError("SIF checksum mismatch")
+            with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                alignment_image.publish(self.work)
+            self.assertFalse(output.exists())
+            pull.reset_mock(side_effect=True)
+            alignment_image.publish(self.work)
+            pull.assert_called_once_with(ref, unittest.mock.ANY, saved["sif_sha256"], anonymous=True)
+            self.assertIn(f"image_ref={ref}", output.read_text().splitlines())
+
     def test_saved_package_is_bound_to_commit_image_and_tested_bytes(self):
         path = self.work / f"{release.PACKAGE}-{release.project_version()}-py_0.conda"
         path.write_bytes(b"synthetic")
