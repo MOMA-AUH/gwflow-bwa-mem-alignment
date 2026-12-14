@@ -17,7 +17,7 @@ runs:
         sudo apt-get install -y "$deb"
         test "$(apptainer --version)" = 'apptainer version 1.5.4'
     - if: inputs.conda == 'true'
-      uses: conda-incubator/setup-miniconda@v4
+      uses: conda-incubator/setup-miniconda@be893c923ea9cf1cf7cd510fbdde27c7e18cbdcb # v4
       with:
         miniforge-version: latest
         channels: conda-forge
