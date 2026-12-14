@@ -18,7 +18,7 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTEXT = ROOT / "images/alignment"
-NAME = "moma-auh/gwflow-dna-read-alignment"
+NAME = "moma-auh/gwflow-dna-read-alignment-runtime"
 REGISTRY = f"oras://ghcr.io/{NAME}"
 BUILD_OPTIONS = ["--arch", "amd64", "--disable-cache"]
 SHA = r"[0-9a-f]{64}"
@@ -186,14 +186,14 @@ def publish(directory):
         # A new tag on an existing public package would be public immediately.
         existing = subprocess.check_output([
             "gh", "api", "--paginate", "orgs/MOMA-AUH/packages?package_type=container&per_page=100",
-            "--jq", '.[] | select(.name == "gwflow-dna-read-alignment") | .visibility'], text=True).strip()
+            "--jq", '.[] | select(.name == "gwflow-dna-read-alignment-runtime") | .visibility'], text=True).strip()
         if existing and existing != "private":
             raise ValueError(f"Release images must be private. Refusing to push to {NAME}.")
         transfer(["push", str(directory / "alignment.sif"), f"{REGISTRY}:{tag}"])
         digest = resolve(tag)
     ref = f"{REGISTRY}@{digest}"
     package = subprocess.check_output([
-        "gh", "api", "orgs/MOMA-AUH/packages/container/gwflow-dna-read-alignment"], text=True)
+        "gh", "api", "orgs/MOMA-AUH/packages/container/gwflow-dna-read-alignment-runtime"], text=True)
     visibility = json.loads(package)["visibility"]
     if visibility != "private":
         raise ValueError(f"Release images must be private. GHCR reports {visibility!r} for {NAME}.")

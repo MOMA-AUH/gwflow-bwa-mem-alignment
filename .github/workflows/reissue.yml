@@ -5,14 +5,21 @@ on:
       phase:
         type: choice
         required: true
-        options: [verify, image, conda]
+        options: [prepare, conda, retire]
 permissions:
   contents: read
   actions: read
 concurrency: mapping-release
+env:
+  IMAGE_REF: oras://ghcr.io/moma-auh/gwflow-dna-read-alignment-runtime@sha256:61ed782f0fd262d4c9d9c99036ff8542cad204ad556269d922707355cc1184b1
+  SIF_SHA: f9f90749cb6d5d6ae55cbce8c89c0a1377ef5c6cfbfbfdb3e64fba306ea4cbcb
 jobs:
   image:
-    if: github.repository_id == '1487135930' && github.ref == 'refs/tags/v-maintenance-private-ghcr' && github.ref_protected && github.actor_id == '5486653' && github.triggering_actor == 'micknudsen'
+    if: >-
+      github.repository_id == '1487135930' && github.ref_protected &&
+      github.actor_id == '5486653' && github.triggering_actor == 'micknudsen' &&
+      ((inputs.phase == 'prepare' && github.ref == 'refs/heads/master') ||
+      github.ref == 'refs/tags/v-maintenance-private-runtime')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -24,20 +31,72 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/native-tools
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - if: inputs.phase == 'prepare'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           github-token: ${{ github.token }}
           run-id: 49259844831
           name: sif-candidate
           path: ${{ runner.temp }}/candidate
-      - name: Verify the original and restore its exact digest under private visibility
+      - name: Require authenticated private image access
         env:
           GH_TOKEN: ${{ github.token }}
           PHASE: ${{ inputs.phase }}
         run: python3 scripts/reissue.py image
-  conda:
+
+  qualify:
     if: inputs.phase == 'conda'
     needs: image
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '0.1.0'
+            source: 0578f01fb320ddb9d226a81aa22128693a520ce0
+          - version: '0.1.1'
+            source: cda35942ca1646ecb8cbe34caf21fb856d82d986
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/native-tools
+        with:
+          conda: 'true'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/alignment_image.py pull "$RUNNER_TEMP/alignment.sif"
+      - name: Build from the original tag with the private image reference
+        shell: bash -el {0}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse 'v${{ matrix.version }}^{commit}')" = "${{ matrix.source }}"
+          mkdir "$RUNNER_TEMP/source"
+          git archive "${{ matrix.source }}" | tar -x -C "$RUNNER_TEMP/source"
+          cp README.md "$RUNNER_TEMP/source/"
+          bash "$RUNNER_TEMP/source/scripts/build-package.sh" "$RUNNER_TEMP/pkg"
+          test -f "$RUNNER_TEMP/pkg/gwflow-dna-read-alignment-${{ matrix.version }}-py_0.conda"
+      - name: Test the actual installed build against private GHCR
+        shell: bash -el {0}
+        env:
+          APPTAINER_DOCKER_USERNAME: ${{ github.actor }}
+          APPTAINER_DOCKER_PASSWORD: ${{ github.token }}
+          CONDA_CHANNEL_PRIORITY: strict
+        run: |
+          bash "$RUNNER_TEMP/source/scripts/validate-package.sh" "$RUNNER_TEMP"/pkg/*.conda \
+            "$RUNNER_TEMP/alignment.sif" "$RUNNER_TEMP/qualification" 1.1.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: replacement-${{ matrix.version }}
+          path: ${{ runner.temp }}/pkg/*.conda
+          if-no-files-found: error
+
+  conda:
+    needs: qualify
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: anaconda-release
@@ -59,12 +118,20 @@ jobs:
           github-token: ${{ github.token }}
           run-id: 49128939418
           name: release-package
-          path: ${{ runner.temp }}/0.1.0
+          path: ${{ runner.temp }}/old-0.1.0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           github-token: ${{ github.token }}
           run-id: 49259844831
           name: release-package
+          path: ${{ runner.temp }}/old-0.1.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: replacement-0.1.0
+          path: ${{ runner.temp }}/0.1.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: replacement-0.1.1
           path: ${{ runner.temp }}/0.1.1
       - name: Replace only the two checksum-matched noarch distributions
         shell: bash -el {0}

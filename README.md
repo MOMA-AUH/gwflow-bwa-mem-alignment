@@ -13,7 +13,7 @@ conda install --override-channels -c MOMA-AUH -c gwforg -c conda-forge \
     "gwflow=${gwflow_version}" "MOMA-AUH::gwflow-dna-read-alignment=${task_version}=${task_build}"
 ```
 
-Request read access to the private GHCR image. On the submission host, run
+Request read access to the private GHCR image `MOMA-AUH/gwflow-dna-read-alignment-runtime`. On the submission host, run
 `apptainer registry login --username YOUR_GITHUB_LOGIN docker://ghcr.io`.
 Enter a classic GitHub token with `read:packages` at the password prompt.
 Apptainer saves credentials locally in plain text. Protect the credentials file.
