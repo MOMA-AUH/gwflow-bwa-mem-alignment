@@ -207,10 +207,7 @@ def render_notes(data, repo, source_ci, release_run):
 
 ## Install
 
-Request read access to the private GHCR image. On the x86-64 Linux submission host,
-run `apptainer registry login --username YOUR_GITHUB_LOGIN docker://ghcr.io`
-and enter a classic GitHub token with `read:packages` at the password prompt.
-Protect the local credentials file. Then create the tested Conda environment.
+On x86-64 Linux with Apptainer, create and activate the tested Conda environment.
 
 ```bash
 conda create -n mapping-{data['version']} --override-channels \\
