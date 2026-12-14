@@ -35,7 +35,7 @@ jobs:
           conda: 'true'
       - name: Build and verify the locked SIF
         if: steps.reuse.outputs.run_id == ''
-        run: python3 scripts/alignment_image.py ci "$RUNNER_TEMP/image"
+        run: python3 scripts/runtime_image.py ci "$RUNNER_TEMP/image"
       - name: Build the noarch package from the checked-out files
         if: steps.reuse.outputs.run_id == ''
         shell: bash -el {0}
@@ -49,7 +49,7 @@ jobs:
           test -s "$RUNNER_TEMP/gwflow-versions"
           while read -r version; do
             bash scripts/validate-package.sh "$RUNNER_TEMP"/package/*.conda \
-              "$RUNNER_TEMP/image/alignment.sif" "$RUNNER_TEMP/test-$version" "$version"
+              "$RUNNER_TEMP/image/runtime.sif" "$RUNNER_TEMP/test-$version" "$version"
           done < "$RUNNER_TEMP/gwflow-versions"
       - uses: actions/upload-artifact@v7
         if: steps.reuse.outputs.run_id == ''

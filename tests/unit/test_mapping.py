@@ -124,11 +124,19 @@ class MappingTests(unittest.TestCase):
             with patch("gwflow_dna_read_alignment.mapping.files", return_value=package):
                 with self.assertRaisesRegex(ValueError, "no published alignment image"):
                     build_task(image=None)
-                manifest.write_text(json.dumps({"alignment": {"registry_ref": reference}}))
+                manifest.write_text(json.dumps({"runtime": {"registry_ref": reference}}))
                 for override, expected in ((None, reference), (Path(IMAGE), IMAGE)):
                     with self.subTest(override=override):
                         task = build_task(image=override)
                         self.assertEqual({target.image for target in task.targets.values()}, {expected})
+
+    def test_each_stage_selects_the_alignment_environment(self):
+        pair = FastqPair("r3", "r4", ReadGroup("lane2", "lib2", "ILLUMINA", "unit2"))
+        targets = build_task(fastq_pairs=[PAIR, pair]).targets
+        for target in targets.values():
+            self.assertIn("/opt/conda/envs/alignment/bin/samtools ", target.spec)
+        for tool in ("python", "cutadapt", "bwa-mem2"):
+            self.assertIn(f"/opt/conda/envs/alignment/bin/{tool} ", targets["map_pair_lane1"].spec)
 
     def test_reference_staged_under_one_basename(self):
         staged = build_task().targets["map_pair_lane1"].stage_as

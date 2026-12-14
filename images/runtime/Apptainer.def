@@ -1,0 +1,21 @@
+Bootstrap: docker
+From: mambaorg/micromamba@sha256:07f1a5db3a545a0b1b0b1c8835ba654b67a8479ec77513f2a236f45e6687629b
+
+# Build from images/runtime. Each directory name selects one prefix.
+%files
+    envs /opt/gwflow-envs
+
+%post
+    set -eu
+    export MAMBA_ROOT_PREFIX=/opt/conda
+    for env in /opt/gwflow-envs/*; do
+        micromamba create --yes --prefix "/opt/conda/envs/${env##*/}" --file "$env/conda-linux-64.lock"
+    done
+    micromamba clean --all --yes
+
+%test
+    set -e
+    /opt/conda/envs/alignment/bin/python -Ic 'import dnaio, sys; assert sys.prefix == "/opt/conda/envs/alignment", sys.prefix'
+    /opt/conda/envs/alignment/bin/bwa-mem2 version
+    /opt/conda/envs/alignment/bin/samtools --version
+    /opt/conda/envs/alignment/bin/cutadapt --version

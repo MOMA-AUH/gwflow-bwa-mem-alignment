@@ -18,6 +18,8 @@ from .parameters import DnaMappingParameters
 from .resources import memory_mib, stage_options, validate_stages
 
 
+_ALIGNMENT_BIN = "/opt/conda/envs/alignment/bin"
+_SAMTOOLS = f"{_ALIGNMENT_BIN}/samtools"
 _REFERENCE = "ref/genome.fa"
 _CRAM_FORMAT = "--output-fmt cram,version=3.0"
 _TARGET_LABEL_LIMIT = 64  # Leave room in log filenames for the task key and gwflow's IDs.
@@ -54,7 +56,7 @@ def _map_pair(
         ("@RG", f"ID:{rg.ID}", f"SM:{sample_name}", f"LB:{rg.LB}", f"PL:{rg.PL}", f"PU:{rg.PU}")
     )
     cutadapt = [
-        "cutadapt",
+        f"{_ALIGNMENT_BIN}/cutadapt",
         "--cores",
         "1",
         "--interleaved",
@@ -72,7 +74,7 @@ def _map_pair(
     cutadapt.extend([*adapter_args, "-o", "-", "-"])
     trim = shlex.join(cutadapt)
     bwa = [
-        "bwa-mem2",
+        f"{_ALIGNMENT_BIN}/bwa-mem2",
         "mem",
         "-t",
         str(bwa_threads),
@@ -102,11 +104,11 @@ def _map_pair(
     # without tying reuse to the directory where the Python package was installed.
     target << (
         "set -euo pipefail\n"
-        f"python -c {shlex.quote(interleaver)} reads/R1.fastq reads/R2.fastq |\n"
+        f"{_ALIGNMENT_BIN}/python -c {shlex.quote(interleaver)} reads/R1.fastq reads/R2.fastq |\n"
         f"  {trim} |\n"
         f"  {shlex.join(bwa)} |\n"
-        "  samtools fixmate -@ 0 -m -u - - |\n"
-        f"  samtools sort -@ 0 -m {sort_buffer}M --reference {_REFERENCE} {_CRAM_FORMAT} -o sorted.cram -"
+        f"  {_SAMTOOLS} fixmate -@ 0 -m -u - - |\n"
+        f"  {_SAMTOOLS} sort -@ 0 -m {sort_buffer}M --reference {_REFERENCE} {_CRAM_FORMAT} -o sorted.cram -"
     )
     if adapter_args:
         task.retain(
@@ -133,7 +135,7 @@ def _mark_library(task, library, crams, fasta_files, parameters, image, options)
         **options,
     )
     markdup = [
-        "samtools",
+        _SAMTOOLS,
         "markdup",
         "-@",
         str(mark_threads),
@@ -146,7 +148,7 @@ def _mark_library(task, library, crams, fasta_files, parameters, image, options)
         markdup.append("-S")
     target << (
         "set -euo pipefail\n"
-        f"samtools merge -@ {merge_threads} --reference {_REFERENCE} -u - {' '.join(lanes)} |\n"
+        f"{_SAMTOOLS} merge -@ {merge_threads} --reference {_REFERENCE} -u - {' '.join(lanes)} |\n"
         f"  {shlex.join(markdup)} -f markdup.json --json {_CRAM_FORMAT} - marked.cram"
     )
     task.retain(
@@ -181,7 +183,7 @@ def align_reads(
         manifest = json.loads(files(__package__).joinpath("image-manifest.json").read_text(encoding="utf-8"))
         if not manifest:
             raise ValueError("This build has no published alignment image. Pass image= with an absolute SIF path.")
-        image = manifest["alignment"]["registry_ref"]
+        image = manifest["runtime"]["registry_ref"]
     else:
         image = Path(image)
         if not image.is_absolute() or not image.name:
@@ -237,7 +239,7 @@ def align_reads(
             **options,
         )
         merge << (
-            f"samtools merge -@ {options['cores'] - 1} --reference {_REFERENCE} {_CRAM_FORMAT} "
+            f"{_SAMTOOLS} merge -@ {options['cores'] - 1} --reference {_REFERENCE} {_CRAM_FORMAT} "
             f"-o merged.cram {' '.join(libraries)}"
         )
         final = merge.output("merged.cram")
@@ -251,7 +253,7 @@ def align_reads(
         stage_as={"alignment.cram": final},
         **options,
     )
-    index << f"samtools index -@ {options['cores'] - 1} alignment.cram alignment.cram.crai"
+    index << f"{_SAMTOOLS} index -@ {options['cores'] - 1} alignment.cram alignment.cram.crai"
     task.retain("cram", source=final, path="alignment.cram")
     task.retain("crai", source=index.output("alignment.cram.crai"), path="alignment.cram.crai")
     return task

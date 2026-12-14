@@ -10,6 +10,10 @@ def image_command(work, image, *args):
             "--pwd", "/fixture", str(image), *args]
 
 
+def alignment_command(work, image, tool, *args):
+    return image_command(work, image, f"/opt/conda/envs/alignment/bin/{tool}", *args)
+
+
 def check_sample(work, image, key, read_groups, expected, duplicate_counts, trimmed):
     root = work / "results/mapping" / key
     expected_reports = {f"{lib}.markdup.json" for lib in duplicate_counts}
@@ -34,7 +38,7 @@ def check_sample(work, image, key, read_groups, expected, duplicate_counts, trim
     with cram.open("rb") as stream:
         assert stream.read(6) == b"CRAM\x03\x00", cram
     assert (root / "alignment.cram.crai").stat().st_size > 0
-    cmd = image_command(work, image, "samtools", "view", "-h", "-T",
+    cmd = alignment_command(work, image, "samtools", "view", "-h", "-T",
                         "data/reference.fa", str(cram.relative_to(work)), "chrSynthetic:1-4096")
     sam = subprocess.check_output(cmd, text=True)
     assert any(line.startswith("@HD\t") and "SO:coordinate" in line.split("\t")
@@ -76,7 +80,7 @@ def check_sample(work, image, key, read_groups, expected, duplicate_counts, trim
     count = int((work / "results/counts" / key / "mapped.txt").read_text())
     assert count == len(expected) * 2, count
     # The full CRAM must also exclude filtered pairs that might otherwise be unmapped.
-    cmd = image_command(work, image, "samtools", "view", "-c", "-T", "data/reference.fa",
+    cmd = alignment_command(work, image, "samtools", "view", "-c", "-T", "data/reference.fa",
                         str(cram.relative_to(work)))
     assert int(subprocess.check_output(cmd, text=True)) == count
 
@@ -102,6 +106,6 @@ def check_baseline(work, image):
     assert re.search(r"Pairs written \(passing filters\):\s+3\b", report), report
     metrics = json.loads((root / "reports/libS.markdup.json").read_text())
     assert metrics["READ"] == metrics["WRITTEN"] == 6, metrics
-    cmd = image_command(work, image, "samtools", "view", "-c", "-T", "data/reference.fa",
+    cmd = alignment_command(work, image, "samtools", "view", "-c", "-T", "data/reference.fa",
                         "results/mapping/tool_defaults/alignment.cram")
     assert int(subprocess.check_output(cmd, text=True)) == 6

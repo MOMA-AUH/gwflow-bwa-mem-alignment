@@ -17,7 +17,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
-CONTEXT = ROOT / "images/alignment"
+CONTEXT = ROOT / "images/runtime"
 NAME = "moma-auh/gwflow-dna-read-alignment"
 REGISTRY = f"oras://ghcr.io/{NAME}"
 BUILD_OPTIONS = ["--arch", "amd64", "--disable-cache"]
@@ -27,6 +27,31 @@ SHA = r"[0-9a-f]{64}"
 def checksum(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def environment_locks():
+    """Collect the lock and expected package hashes for each prefix."""
+    locks = {}
+    for env in sorted((CONTEXT / "envs").iterdir()):
+        if not env.is_dir() or not re.fullmatch(r"[a-z][a-z0-9_-]*", env.name):
+            raise ValueError(f"Invalid environment directory: {env}")
+        lock = env / "conda-linux-64.lock"
+        if not (env / "environment.yml").is_file() or not lock.is_file():
+            raise ValueError(f"{env.name} requires environment.yml and {lock.name}")
+        lines = lock.read_text().splitlines()
+        entries = [line for line in lines if line and not line.startswith("#")]
+        package = r"https://conda[.]anaconda[.]org/[a-z0-9_-]+/(linux-64|noarch)/[^/#?]+#" + SHA
+        if (len(entries) < 2 or entries[0] != "@EXPLICIT"
+                or any(not re.fullmatch(package, line) for line in entries[1:])):
+            raise ValueError(f"{env.name}: expected an explicit Linux lock with SHA-256 on every package")
+        hashes = {}
+        for url in entries[1:]:
+            filename, digest = url.rsplit("/", 1)[1].split("#")
+            hashes[filename] = digest
+        locks[env.name] = lock, hashes
+    if not locks:
+        raise ValueError("At least one runtime environment is required")
+    return locks
 
 
 def image_inputs(tooling):
@@ -42,14 +67,16 @@ def image_inputs(tooling):
             files[path.relative_to(CONTEXT).as_posix()] = {
                 "sha256": checksum(path), "mode": path.stat().st_mode & 0o777,
             }
+    environment_locks()
     # The build runs inside this directory. Refuse external or ambiguous sources.
+    allowed_sources = {"envs", *files}
     section = ""
     for line in definition.splitlines():
         if line.startswith("%"):
             section = line.strip()
         elif section.startswith("%files"):
             fields = shlex.split(line, comments=True)
-            if fields and (section != "%files" or fields[0] not in files):
+            if fields and (section != "%files" or fields[0] not in allowed_sources):
                 raise ValueError(f"Unfingerprinted %files source: {line}")
     return {"platform": "linux/amd64", "base": bases, "files": files,
             "arguments": BUILD_OPTIONS, "tools": tooling}
@@ -131,38 +158,36 @@ def test_image(path):
         raise ValueError("SIF contains a different image definition")
     subprocess.run(["apptainer", "test", "--cleanenv", str(path)], check=True)
     command = ["apptainer", "exec", "--cleanenv", str(path)]
-    lock = subprocess.check_output([*command, "cat", "/opt/alignment.lock"])
-    if lock != (CONTEXT / "conda-linux-64.lock").read_bytes():
-        raise ValueError("SIF contains a different environment lock")
-    # Require each executable to start successfully even for older %test scripts.
-    for probe in (["bwa-mem2", "version"], ["samtools", "--version-only"], ["cutadapt", "--version"]):
-        subprocess.run([*command, *probe], check=True)
-    records = subprocess.check_output([*command, "python", "-Ic", """
-import dnaio, json, sys
-from pathlib import Path
-records = [json.loads(p.read_bytes()) for p in (Path(sys.prefix) / "conda-meta").glob("*.json")]
-print(json.dumps({row["fn"]: row.get("sha256") for row in records}))
-"""], text=True)
-    installed = json.loads(records)
-    for line in lock.decode().splitlines():
-        if line.startswith("https://"):
-            url, expected = line.rsplit("#", 1)
-            if installed.get(url.rsplit("/", 1)[1]) != expected:
-                raise ValueError(f"SIF package differs from the explicit lock: {url}")
+    for name, (lock, expected) in environment_locks().items():
+        embedded = subprocess.check_output([*command, "cat", f"/opt/gwflow-envs/{name}/{lock.name}"])
+        if embedded != lock.read_bytes():
+            raise ValueError(f"{name}: SIF contains a different environment lock")
+        # Read NUL-separated Conda records on the host. Tools-only prefixes need no Python.
+        records = subprocess.check_output([
+            *command, "sh", "-ec",
+            r"""for file in "$1"/conda-meta/*.json; do cat "$file"; printf '\000'; done""",
+            "sh", f"/opt/conda/envs/{name}",
+        ])
+        packages = (json.loads(row) for row in records.split(b"\0") if row)
+        installed = {pkg["fn"]: pkg.get("sha256") for pkg in packages}
+        if installed != expected:
+            changed = sorted(key for key in installed.keys() | expected.keys()
+                             if installed.get(key) != expected.get(key))
+            raise ValueError(f"{name}: installed packages differ from the explicit lock: {changed}")
 
 
 def verify(directory):
     saved = json.loads((directory / "candidate.json").read_text())
     inputs = image_inputs(saved["inputs"]["tools"])
     if (saved["inputs"] != inputs or saved["fingerprint"] != fingerprint(inputs)
-            or saved["sif_sha256"] != checksum(directory / "alignment.sif")
+            or saved["sif_sha256"] != checksum(directory / "runtime.sif")
             or saved["commit"] != os.environ["GITHUB_SHA"]):
         raise ValueError("Saved image identities differ from the tagged source or SIF")
     return saved
 
 
 def prepare(directory, ci=False):
-    image = directory / "alignment.sif"
+    image = directory / "runtime.sif"
     if (directory / "candidate.json").exists():
         verify(directory)
         test_image(image)
@@ -189,7 +214,7 @@ def publish(directory):
     if saved["cache_digest"] and digest != saved["cache_digest"]:
         raise ValueError("The cached image fingerprint now resolves to a different manifest")
     if digest is None:
-        transfer(["push", str(directory / "alignment.sif"), f"{REGISTRY}:{tag}"])
+        transfer(["push", str(directory / "runtime.sif"), f"{REGISTRY}:{tag}"])
         digest = resolve(tag)
     ref = f"{REGISTRY}@{digest}"
     package = subprocess.check_output([

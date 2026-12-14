@@ -27,7 +27,7 @@ def count_mapped(cram, crai, reference, image):
         },
     )
     # A regional query requires the retained index as well as the CRAM.
-    count << "samtools view -c -T ref.fa sample.cram chrSynthetic:1-4096 > mapped.txt"
+    count << "/opt/conda/envs/alignment/bin/samtools view -c -T ref.fa sample.cram chrSynthetic:1-4096 > mapped.txt"
     task.retain("count", source=count.output("mapped.txt"), path="mapped.txt")
     return task
 
