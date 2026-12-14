@@ -1,0 +1,73 @@
+name: Reissue verified py_0 artifacts
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        type: choice
+        required: true
+        options: [verify, image, conda]
+permissions:
+  contents: read
+  actions: read
+concurrency: mapping-release
+jobs:
+  image:
+    if: github.repository_id == '1487135930' && github.ref == 'refs/tags/v-maintenance-private-ghcr' && github.ref_protected && github.actor_id == '5486653' && github.triggering_actor == 'micknudsen'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/native-tools
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49259844831
+          name: sif-candidate
+          path: ${{ runner.temp }}/candidate
+      - name: Verify the original and restore its exact digest under private visibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PHASE: ${{ inputs.phase }}
+        run: python3 scripts/reissue.py image
+  conda:
+    if: inputs.phase == 'conda'
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: anaconda-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: conda-incubator/setup-miniconda@be893c923ea9cf1cf7cd510fbdde27c7e18cbdcb
+        with:
+          miniforge-version: latest
+          channels: conda-forge
+          conda-remove-defaults: 'true'
+          activate-environment: upload-tools
+          python-version: '3.12'
+      - shell: bash -el {0}
+        run: conda install -y --override-channels -c conda-forge anaconda-client
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49128939418
+          name: release-package
+          path: ${{ runner.temp }}/0.1.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49259844831
+          name: release-package
+          path: ${{ runner.temp }}/0.1.1
+      - name: Replace only the two checksum-matched noarch distributions
+        shell: bash -el {0}
+        env:
+          ANACONDA_API_TOKEN: ${{ secrets.ANACONDA_API_TOKEN }}
+        run: python scripts/reissue.py conda

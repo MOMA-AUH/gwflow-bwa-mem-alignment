@@ -123,7 +123,19 @@ directory.mkdir(parents=True)
                         with self.assertRaises(HTTPError):
                             alignment_image.resolve("build-test")
 
-    def test_image_publication_requires_public_visibility_and_a_verified_anonymous_pull(self):
+    def test_no_new_tag_on_a_public_package(self):
+        saved = {"fingerprint": "3" * 64, "cache_digest": None}
+        with (
+            patch.object(alignment_image, "verify", return_value=saved),
+            patch.object(alignment_image, "resolve", return_value=None),
+            patch.object(subprocess, "check_output", return_value="public\n"),
+            patch.object(alignment_image, "transfer") as transfer,
+        ):
+            with self.assertRaisesRegex(ValueError, "Refusing to push"):
+                alignment_image.publish(self.work)
+            transfer.assert_not_called()
+
+    def test_image_publication_requires_private_visibility_and_a_verified_pull(self):
         digest = "sha256:" + "1" * 64
         ref = f"{alignment_image.REGISTRY}@{digest}"
         saved = {"fingerprint": "3" * 64, "cache_digest": digest, "sif_sha256": "2" * 64}
@@ -135,20 +147,20 @@ directory.mkdir(parents=True)
             patch.object(alignment_image, "pull") as pull,
             patch.dict(os.environ, GITHUB_OUTPUT=str(output)),
         ):
-            for visibility in ("private", "internal"):
+            for visibility in ("public", "internal"):
                 package.return_value = json.dumps({"visibility": visibility})
-                with self.subTest(visibility=visibility), self.assertRaisesRegex(ValueError, "must be public"):
+                with self.subTest(visibility=visibility), self.assertRaisesRegex(ValueError, "must be private"):
                     alignment_image.publish(self.work)
                 self.assertFalse(output.exists())
             pull.assert_not_called()
-            package.return_value = '{"visibility":"public"}'
+            package.return_value = '{"visibility":"private"}'
             pull.side_effect = ValueError("SIF checksum mismatch")
             with self.assertRaisesRegex(ValueError, "checksum mismatch"):
                 alignment_image.publish(self.work)
             self.assertFalse(output.exists())
             pull.reset_mock(side_effect=True)
             alignment_image.publish(self.work)
-            pull.assert_called_once_with(ref, unittest.mock.ANY, saved["sif_sha256"], anonymous=True)
+            pull.assert_called_once_with(ref, unittest.mock.ANY, saved["sif_sha256"])
             self.assertIn(f"image_ref={ref}", output.read_text().splitlines())
 
     def test_saved_package_is_bound_to_commit_image_and_tested_bytes(self):

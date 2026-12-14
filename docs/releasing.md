@@ -6,7 +6,7 @@ The version in `pyproject.toml` sets the package version and its matching releas
 
 Enable Actions for the repository. Keep the default workflow token read-only. Protect the default branch and require the GitHub Actions check named `mapping-ci`. Apply the update and deletion rules to `v*` tags. Grant tag creation only to authorized maintainers through the organization's release process.
 
-Give GitHub Actions in this repository access to the GHCR package `gwflow-dna-read-alignment` in the MOMA-AUH organization. The image upload job requests `packages: write`. The image lookup job requests `packages: read`. Keep the `build-<fingerprint>` tags and their manifests while any supported Conda build references their digests. Set the visibility of this GHCR package to **Public** in its package settings. This setting covers every version published under the same package name.
+Give GitHub Actions in this repository access to the GHCR package `gwflow-dna-read-alignment` in the MOMA-AUH organization. The image upload job requests `packages: write`. The image lookup job requests `packages: read`. Keep the `build-<fingerprint>` tags and their manifests while any supported Conda build references their digests. Keep the package **Private**. Grant read access to the intended users or team. The first push creates the package. Verify access before distributing the release.
 
 Configure the GitHub environment `anaconda-release` to allow deployments only from tags matching `v*`. Store `ANACONDA_API_TOKEN` as a GitHub Actions repository secret. Give the token upload access for the mapping package in the MOMA-AUH Anaconda.org channel. The Conda upload job uses the environment and reads the repository secret. The release notes job requests `contents: write`.
 
@@ -31,7 +31,7 @@ The workflow serializes releases and allows the active release to finish. GitHub
 
 The build fingerprint includes the pinned base, platform, image definition, copied files, explicit lock, build options, and image tools. The fingerprint stays the same when only the package version changes. A registry lookup must return a specific missing-manifest or missing-name response before the workflow builds. If the registry has the image, the workflow pulls it by digest. In both cases, Apptainer runs the image tests and compares the embedded lock.
 
-The image upload job checks the fingerprint tag again. It publishes the tested SIF through Apptainer ORAS transport on a miss. Before the Conda build starts, the image upload job checks that GHCR reports public visibility. It pulls the digest with an empty cache and no credentials, compares the SIF checksum, and tests the pulled file. The manifest digest identifies the registry object. The SIF SHA-256 identifies the local file. [Apptainer registry guide](https://apptainer.org/docs/user/latest/registry.html)
+The image upload job checks the fingerprint tag again. It publishes the tested SIF through Apptainer ORAS transport on a miss. Before the Conda build starts, the image upload job checks that GHCR reports private visibility. It pulls the digest with an empty cache and an authenticated workflow token, compares the SIF checksum, and tests the pulled file. The manifest digest identifies the registry object. The SIF SHA-256 identifies the local file. [Apptainer registry guide](https://apptainer.org/docs/user/latest/registry.html)
 
 The package build copies the working sources, injects `alignment.registry_ref` and `alignment.sif_sha256` into the copy, and disables Conda's automatic upload. The workflow saves the Conda file, `release.json`, and `SHA256SUMS` before testing. The qualification job installs the saved artifact and runs both test suites. The integration fixture starts with an empty gwflow image cache and checks that the automatically pulled SIF matches the released checksum.
 
@@ -41,10 +41,8 @@ The upload job compares any existing Anaconda.org distribution with the saved ch
 
 Open the existing tagged run. Inspect the failed job and its logs. Correct the transient credential, registry, channel-indexing, or runner issue. Rerun the failed jobs in the same run. Request a rerun only when authorized to execute the workflow.
 
-A complete rerun also checks for the original `sif-candidate` and `release-package` artifacts by run ID. It verifies saved checksums and source identities. The workflow reuses any matching remote SIF, Conda distribution, or release. A conflict stops publication. Investigate it before deciding on a new release identity. Keep saved artifacts available through the retry period.
-
-The v0.1.0 release description was edited after publication. Rerunning the notes job from that tag would report a conflict because it compares the live description with its original text.
+A complete rerun also checks for the original `release-package` artifact by run ID. It verifies saved checksums and source identities. The workflow reuses any matching remote SIF, Conda distribution, or release. A conflict stops publication. Investigate it before deciding on a new release identity. Keep saved artifacts available through the retry period.
 
 ## Use a released build
 
-Use the exact channel, version, build, and gwflow version in the GitHub release notes. The installed package supplies its digest-pinned ORAS reference to gwflow. The frontend downloads the public image anonymously on the first pull. Set `GWFLOW_IMAGE_CACHE` if the default cache path is not shared with the workers. Follow the [job preview steps](../README.md#size-and-preview-jobs).
+Use the exact channel, version, build, and gwflow version in the GitHub release notes. The installed package supplies its digest-pinned ORAS reference to gwflow. Sign in to GHCR on the submission host as described in the README. The first pull requires read access to the private image. Set `GWFLOW_IMAGE_CACHE` if the default cache path is not shared with the workers. Follow the [job preview steps](../README.md#size-and-preview-jobs).

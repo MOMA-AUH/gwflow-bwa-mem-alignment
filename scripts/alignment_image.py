@@ -104,22 +104,16 @@ def resolve(tag):
     return digest
 
 
-def transfer(command, anonymous=False):
+def transfer(command):
     env = os.environ.copy()
-    # No credential file and no cache can satisfy the anonymous verification.
-    with tempfile.TemporaryDirectory() as temp:
-        if anonymous:
-            env = {"PATH": env["PATH"], "HOME": temp, "APPTAINER_CONFIGDIR": temp,
-                   "DOCKER_CONFIG": temp}
-        else:
-            env.update(APPTAINER_DOCKER_USERNAME=env["GITHUB_ACTOR"], APPTAINER_DOCKER_PASSWORD=env["GH_TOKEN"])
-        subprocess.run(["apptainer", *command], env=env, check=True)
+    env.update(APPTAINER_DOCKER_USERNAME=env["GITHUB_ACTOR"], APPTAINER_DOCKER_PASSWORD=env["GH_TOKEN"])
+    subprocess.run(["apptainer", *command], env=env, check=True)
 
 
-def pull(ref, path, expected=None, anonymous=False):
+def pull(ref, path, expected=None):
     if not re.fullmatch(re.escape(REGISTRY) + "@sha256:" + SHA, ref):
         raise ValueError(f"Expected immutable registry reference: {ref}")
-    transfer(["pull", "--disable-cache", str(path), ref], anonymous)
+    transfer(["pull", "--disable-cache", str(path), ref])
     if expected and checksum(path) != expected:
         raise ValueError("Downloaded SIF differs from the tested bytes")
     test_image(path)
@@ -189,16 +183,22 @@ def publish(directory):
     if saved["cache_digest"] and digest != saved["cache_digest"]:
         raise ValueError("The cached image fingerprint now resolves to a different manifest")
     if digest is None:
+        # A new tag on an existing public package would be public immediately.
+        existing = subprocess.check_output([
+            "gh", "api", "--paginate", "orgs/MOMA-AUH/packages?package_type=container&per_page=100",
+            "--jq", '.[] | select(.name == "gwflow-dna-read-alignment") | .visibility'], text=True).strip()
+        if existing and existing != "private":
+            raise ValueError(f"Release images must be private. Refusing to push to {NAME}.")
         transfer(["push", str(directory / "alignment.sif"), f"{REGISTRY}:{tag}"])
         digest = resolve(tag)
     ref = f"{REGISTRY}@{digest}"
     package = subprocess.check_output([
         "gh", "api", "orgs/MOMA-AUH/packages/container/gwflow-dna-read-alignment"], text=True)
     visibility = json.loads(package)["visibility"]
-    if visibility != "public":
-        raise ValueError(f"Release images must be public. GHCR reports {visibility!r} for {NAME}.")
+    if visibility != "private":
+        raise ValueError(f"Release images must be private. GHCR reports {visibility!r} for {NAME}.")
     with tempfile.TemporaryDirectory() as temp:
-        pull(ref, Path(temp) / "anonymous.sif", saved["sif_sha256"], anonymous=True)
+        pull(ref, Path(temp) / "verified.sif", saved["sif_sha256"])
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
         print(f"image_ref={ref}\nsif_sha={saved['sif_sha256']}\nfingerprint={saved['fingerprint']}", file=out)
 
@@ -211,6 +211,6 @@ if __name__ == "__main__":
     elif action == "publish":
         publish(path)
     elif action == "pull":
-        pull(os.environ["IMAGE_REF"], path, os.environ["SIF_SHA"], anonymous=True)
+        pull(os.environ["IMAGE_REF"], path, os.environ["SIF_SHA"])
     else:
         sys.exit("Expected ci, prepare, publish, or pull")
