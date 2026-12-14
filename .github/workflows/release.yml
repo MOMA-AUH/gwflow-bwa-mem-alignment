@@ -1,7 +1,7 @@
 name: Publish DNA mapping package
 on:
   push:
-    tags: ['v*', '!v-maintenance-private-ghcr']
+    tags: ['v*', '!v-maintenance-*']
 permissions:
   contents: read
   actions: read
