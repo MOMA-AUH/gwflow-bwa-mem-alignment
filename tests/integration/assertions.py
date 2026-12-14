@@ -11,7 +11,7 @@ def image_command(work, image, *args):
 
 
 def alignment_command(work, image, tool, *args):
-    return image_command(work, image, f"/opt/conda/envs/alignment/bin/{tool}", *args)
+    return image_command(work, image, "micromamba", "run", "-p", "/opt/conda/envs/alignment", tool, *args)
 
 
 def check_sample(work, image, key, read_groups, expected, duplicate_counts, trimmed):

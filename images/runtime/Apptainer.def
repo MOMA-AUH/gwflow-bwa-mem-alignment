@@ -15,7 +15,14 @@ From: mambaorg/micromamba@sha256:07f1a5db3a545a0b1b0b1c8835ba654b67a8479ec77513f
 
 %test
     set -e
-    /opt/conda/envs/alignment/bin/python -Ic 'import dnaio, sys; assert sys.prefix == "/opt/conda/envs/alignment", sys.prefix'
-    /opt/conda/envs/alignment/bin/bwa-mem2 version
-    /opt/conda/envs/alignment/bin/samtools --version
-    /opt/conda/envs/alignment/bin/cutadapt --version
+    # The build test can have a read-only home. Micromamba writes process records.
+    XDG_CACHE_HOME=$(mktemp -d)
+    export XDG_CACHE_HOME
+    trap 'rm -rf -- "$XDG_CACHE_HOME"' EXIT
+    micromamba run -p /opt/conda/envs/alignment python -Ic '
+import dnaio, os, sys
+assert os.environ["CONDA_PREFIX"] == sys.prefix == "/opt/conda/envs/alignment"
+'
+    micromamba run -p /opt/conda/envs/alignment bwa-mem2 version
+    micromamba run -p /opt/conda/envs/alignment samtools --version
+    micromamba run -p /opt/conda/envs/alignment cutadapt --version

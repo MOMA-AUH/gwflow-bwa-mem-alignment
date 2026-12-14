@@ -120,7 +120,7 @@ conda env create -p "$build_dir/tools" -f environment.yml
 (cd images/runtime && apptainer build --fakeroot "$build_dir/runtime.sif" Apptainer.def)
 export ALIGNMENT_SIF="$build_dir/runtime.sif"
 sha256sum "$ALIGNMENT_SIF" | tee "$build_dir/runtime.sif.sha256"
-apptainer exec --cleanenv "$ALIGNMENT_SIF" /opt/conda/envs/alignment/bin/samtools --version
+apptainer exec --cleanenv "$ALIGNMENT_SIF" micromamba run -p /opt/conda/envs/alignment samtools --version
 
 mkdir "$build_dir/source"
 cp -R LICENSE README.md pyproject.toml src conda-recipe "$build_dir/source/"
@@ -134,7 +134,7 @@ conda activate "$build_dir/env"
 
 The build copies working-tree sources. The local package has an empty image manifest. The [runtime image](images/runtime/Apptainer.def) pins the base image by digest and installs the [alignment environment](images/runtime/envs/alignment) at `/opt/conda/envs/alignment`. Its lock is available at `/opt/gwflow-envs/alignment/conda-linux-64.lock`.
 
-Each target selects its executables by absolute path. If you run tools directly in the SIF, use the full path as in the Samtools example above. The image no longer adds the alignment tools to the global `PATH`. The updated commands and image can cause gwflow to plan new attempts after an upgrade.
+Each target uses `micromamba run -p /opt/conda/envs/alignment` to activate the environment once for the whole command or pipeline. Use the same prefix when running tools directly in the SIF, as in the Samtools example above. Custom images must provide Micromamba, Bash, and the alignment environment at that path. The updated commands and image can cause gwflow to plan new attempts after an upgrade.
 
 To try the sample workflow with your own inputs, copy the three files from [`example/`](example/) into a shared run directory. Rename `inputs.example.toml` to `inputs.toml`. Fill in the sample, FASTQs, reference files, and job requests. Use the same `ALIGNMENT_SIF` and follow the [Slurm preview steps](#size-and-preview-jobs).
 
@@ -166,6 +166,8 @@ conda list -p "$scratch/tools" --explicit --sha256 > "$env/conda-linux-64.lock"
 
 Review and commit both files. The entire `envs/` directory is copied into the
 public image. Keep credentials and unrelated files out of it. Use
-`/opt/conda/envs/<name>/bin/<tool>` in the relevant targets and add a probe to
+`micromamba run -p /opt/conda/envs/<name> <tool>` in the relevant targets.
+For pipelines, run `bash -euo pipefail -c` under one activation so that every
+stage inherits the environment and failures propagate. Add a probe to
 `%test` in the image definition. Rebuild and test the SIF. CI checks the lock
 and installed package hashes for each environment.

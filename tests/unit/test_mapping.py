@@ -1,4 +1,5 @@
 import json
+import shlex
 import unittest
 from dataclasses import FrozenInstanceError, replace
 from pathlib import Path
@@ -133,10 +134,15 @@ class MappingTests(unittest.TestCase):
     def test_each_stage_selects_the_alignment_environment(self):
         pair = FastqPair("r3", "r4", ReadGroup("lane2", "lib2", "ILLUMINA", "unit2"))
         targets = build_task(fastq_pairs=[PAIR, pair]).targets
-        for target in targets.values():
-            self.assertIn("/opt/conda/envs/alignment/bin/samtools ", target.spec)
-        for tool in ("python", "cutadapt", "bwa-mem2"):
-            self.assertIn(f"/opt/conda/envs/alignment/bin/{tool} ", targets["map_pair_lane1"].spec)
+        for name, target in targets.items():
+            with self.subTest(target=name):
+                args = shlex.split(target.spec)
+                self.assertEqual(args[:4], ["micromamba", "run", "-p", "/opt/conda/envs/alignment"])
+                if name.startswith(("map_pair_", "mark_library_duplicates_")):
+                    self.assertEqual(args[4:-1], ["bash", "-euo", "pipefail", "-c"])
+                    self.assertIn(" |", args[-1])
+                else:
+                    self.assertEqual(args[4], "samtools")
 
     def test_reference_staged_under_one_basename(self):
         staged = build_task().targets["map_pair_lane1"].stage_as
