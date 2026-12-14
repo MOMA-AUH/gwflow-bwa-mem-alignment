@@ -216,7 +216,7 @@ conda create -n mapping-{data['version']} --override-channels \\
 conda activate mapping-{data['version']}
 ```
 
-Start with the [example workflow]({url}/tree/{tag}/example) to set up your sample and reference. On a cluster, the frontend and workers need access to the same image cache. [Shared cache setup]({url}/blob/{tag}/README.md#install-for-a-workflow)
+Start with the [example workflow]({url}/tree/{tag}/example) to set up your sample and reference. If your cluster’s frontend and workers don’t share the default image cache, [configure a shared cache]({url}/blob/{tag}/README.md#install-for-a-workflow).
 
 <details>
 <summary>Build details and verification</summary>
