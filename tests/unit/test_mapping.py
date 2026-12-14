@@ -131,7 +131,7 @@ class MappingTests(unittest.TestCase):
                         self.assertEqual({target.image for target in task.targets.values()}, {expected})
 
     def test_reference_staged_under_one_basename(self):
-        staged = build_task().targets["map_pair_0"].stage_as
+        staged = build_task().targets["map_pair_lane1"].stage_as
         self.assertEqual(staged["ref/genome.fa"], REFERENCE.fasta)
         self.assertEqual(staged["ref/genome.fa.fai"], REFERENCE.fai)
         for path in REFERENCE.bwa_indexes:
@@ -139,15 +139,38 @@ class MappingTests(unittest.TestCase):
             self.assertEqual(staged["ref/genome.fa" + suffix], path)
 
     def test_long_read_group_and_library_labels(self):
-        rg = replace(PAIR.read_group, ID="x" * 255, LB="/" * 100)
+        rg = replace(PAIR.read_group, ID="x" * 255, LB="/" * 255)
         pair = replace(PAIR, read_group=rg, adapters=Adapters(r2="ACGT"))
         task = build_task(fastq_pairs=[pair])
         for key in ("trim." + rg.ID, "markdup." + rg.LB):
             name = Path(task.retained[key][1]).name
             self.assertTrue(name.startswith("!"))
             self.assertLessEqual(len(name.encode()), 255)
+        for stage, prefix in (("map_pair", "x" * 46), ("mark_library_duplicates", "label")):
+            name, = (name for name in task.targets if name.startswith(stage + "_"))
+            self.assertRegex(name, rf"^{stage}_{prefix}\.\.[0-9a-f]{{16}}$")
         with self.assertRaisesRegex(ValueError, "255"):
             replace(rg, ID="x" * 256)
+
+    def test_target_names_distinguish_similar_labels_and_survive_reordering(self):
+        labels = ("FC.1", "FC_1", "FC 1", "FC/1")
+        pairs = [
+            FastqPair(f"{i}/r1", f"{i}/r2", ReadGroup(label, label, "ILLUMINA", "unit"))
+            for i, label in enumerate(labels)
+        ]
+        targets = build_task(fastq_pairs=pairs).targets
+        reordered = build_task(fastq_pairs=pairs[::-1]).targets
+        self.assertEqual(targets.keys(), reordered.keys())
+        for stage in ("map_pair", "mark_library_duplicates"):
+            self.assertIn(f"{stage}_FC.1", targets)
+            self.assertIn(f"{stage}_FC_1", targets)
+            encoded = [name for name in targets if name.startswith(f"{stage}_FC_1..")]
+            self.assertEqual(len(encoded), 2)
+            for name in encoded:
+                self.assertRegex(name, rf"^{stage}_FC_1\.\.[0-9a-f]{{16}}$")
+        for name in targets:
+            if name.startswith("map_pair_"):
+                self.assertEqual(targets[name].stage_as, reordered[name].stage_as)
 
     def test_optional_adapters_and_retention(self):
         for adapters in (
@@ -206,10 +229,10 @@ class MappingTests(unittest.TestCase):
 
         original = commands(PARAMETERS)
         for flag in ("--minimum-length 20", "--overlap 1", "-K 100000000", "-Y"):
-            self.assertIn(f" {flag} ", original["map_pair_0"])
-        self.assertIn(" -d 2500 -S ", original["mark_library_duplicates_0"])
+            self.assertIn(f" {flag} ", original["map_pair_lane1"])
+        self.assertIn(" -d 2500 -S ", original["mark_library_duplicates_lib1"])
         self.assertIn(
-            " -K 50000000 ", commands(replace(PARAMETERS, bwa_batch_size=50_000_000))["map_pair_0"]
+            " -K 50000000 ", commands(replace(PARAMETERS, bwa_batch_size=50_000_000))["map_pair_lane1"]
         )
         for field, value in dict(
             minimum_read_length=30,
@@ -229,11 +252,11 @@ class MappingTests(unittest.TestCase):
             {name: target.spec for name, target in
              build_task(fastq_pairs=[pair], parameters=DnaMappingParameters()).targets.items()},
         )
-        mapping = task.targets["map_pair_0"].spec
+        mapping = task.targets["map_pair_lane1"].spec
         for flag in ("--minimum-length", "--overlap", "-K", "-Y"):
             self.assertNotIn(f" {flag} ", mapping)
         self.assertIn(" -A TTGA ", mapping)
-        markdup = task.targets["mark_library_duplicates_0"].spec
+        markdup = task.targets["mark_library_duplicates_lib1"].spec
         for flag in ("-d", "-S"):
             self.assertNotIn(f" {flag} ", markdup)
 
@@ -250,7 +273,7 @@ class ResourceTests(unittest.TestCase):
                 "index_cram": {"cores": 2},
             },
         ).targets
-        for name in ("map_pair_0", "map_pair_1"):
+        for name in ("map_pair_lane1", "map_pair_lane2"):
             with self.subTest(target=name):
                 target = tasks[name]
                 self.assertEqual(
@@ -259,7 +282,7 @@ class ResourceTests(unittest.TestCase):
                 self.assertIn("bwa-mem2 mem -t 6 ", target.spec)
                 self.assertIn("samtools fixmate -@ 0 -m -u", target.spec)
                 self.assertIn("samtools sort -@ 0 -m 192M ", target.spec)
-        for name in ("mark_library_duplicates_0", "mark_library_duplicates_1"):
+        for name in ("mark_library_duplicates_lib1", "mark_library_duplicates_lib2"):
             with self.subTest(target=name):
                 target = tasks[name]
                 self.assertEqual(
@@ -278,9 +301,9 @@ class ResourceTests(unittest.TestCase):
             {name: t.spec for name, t in changed.items()},
         )
         self.assertTrue(all(t.options["walltime"] == "05:00:00" for t in changed.values()))
-        self.assertIn("bwa-mem2 mem -t 1 ", original["map_pair_0"].spec)
-        self.assertIn("samtools sort -@ 0 -m 256M ", original["map_pair_0"].spec)
-        mark = original["mark_library_duplicates_0"].spec
+        self.assertIn("bwa-mem2 mem -t 1 ", original["map_pair_lane1"].spec)
+        self.assertIn("samtools sort -@ 0 -m 256M ", original["map_pair_lane1"].spec)
+        mark = original["mark_library_duplicates_lib1"].spec
         self.assertIn("samtools merge -@ 0 ", mark)
         self.assertIn("samtools markdup -@ 0 ", mark)
         self.assertIn("samtools index -@ 0 ", original["index_cram"].spec)

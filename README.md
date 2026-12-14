@@ -86,6 +86,8 @@ Each read group streams through dnaio, Cutadapt, BWA-MEM2, Samtools fixmate, and
 
 Use the output names to pass results downstream. The integration workflow stages both retained alignment files and runs a regional query after mapping intermediates are cleaned. [Downstream example](tests/integration/workflow.py)
 
+Mapping targets use the read-group ID, as in `map_pair_lane1`. Duplicate-marking targets use the library ID, as in `mark_library_duplicates_lib1`. Labels that contain unsupported characters or need shortening get a readable prefix and a short hash. Target names stay stable when you reorder the FASTQ pairs. After upgrading from numeric target names, gwflow treats existing mapping tasks as changed definitions and plans new attempts.
+
 ## Size and preview jobs
 
 Use `resources.default` to set requests across stages. Each stage can override those requests for all of its jobs. For example, `resources.mark_library_duplicates` applies to every library's duplicate-marking job. Set preparation and completion requests in their own tables.
@@ -126,7 +128,7 @@ conda run -p "$build_dir/tools" conda-build --no-anaconda-upload "${channels[@]}
     --output-folder "$build_dir/channel" "$build_dir/source/conda-recipe"
 conda create -y -p "$build_dir/env" --override-channels -c "file://$build_dir/channel" \
     -c MOMA-AUH -c gwforg -c conda-forge \
-    'python=3.12' 'gwflow=1.1.0' 'gwflow-dna-read-alignment=0.1.0=py_0'
+    'python=3.12' 'gwflow=1.1.0' 'gwflow-dna-read-alignment=0.1.1=py_0'
 conda activate "$build_dir/env"
 ```
 

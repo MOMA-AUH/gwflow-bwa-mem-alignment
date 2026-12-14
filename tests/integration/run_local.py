@@ -103,7 +103,7 @@ def check_mismatched_mates(samples):
             assert wait.returncode == 1, wait.returncode
             row = status(name)[name]
             assert row["state"] == "failed", row
-            log = gwflow("logs", f"{name}__map_pair_0", "--stderr", "--no-pager", capture=True)
+            log = gwflow("logs", f"{name}__map_pair_s1", "--stderr", "--no-pager", capture=True)
             assert message in log.stdout, log.stdout
             assert not any(path.is_file() for path in Path("results/mapping", key).rglob("*"))
     finally:

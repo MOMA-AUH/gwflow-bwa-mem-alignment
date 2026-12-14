@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import shlex
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
@@ -19,6 +20,18 @@ from .resources import memory_mib, stage_options, validate_stages
 
 _REFERENCE = "ref/genome.fa"
 _CRAM_FORMAT = "--output-fmt cram,version=3.0"
+_TARGET_LABEL_LIMIT = 64  # Leave room in log filenames for the task key and gwflow's IDs.
+
+
+def _target_label(label: str) -> str:
+    readable = re.sub(r"[^A-Za-z0-9._]+", "_", label)
+    if readable == label and len(label) <= _TARGET_LABEL_LIMIT and ".." not in label:
+        return label
+    # Reserve ".." for hashed labels so they cannot collide with verbatim labels.
+    digest = hashlib.sha256(label.encode("ascii")).hexdigest()[:16]
+    suffix = f"..{digest}"
+    prefix = readable[: _TARGET_LABEL_LIMIT - len(suffix)].strip("._") or "label"
+    return prefix + suffix
 
 
 def _report_path(label: str, suffix: str) -> str:
@@ -30,9 +43,8 @@ def _report_path(label: str, suffix: str) -> str:
 
 
 def _map_pair(
-    task, number, pair, sample_name, reference_files, parameters, image, interleaver, options
+    task, pair, sample_name, reference_files, parameters, image, interleaver, options
 ):
-    name = f"map_pair_{number}"
     # Interleaving, Cutadapt, fixmate and sort each use one thread. With fewer
     # than five cores the processes share CPUs and BWA receives a single thread.
     bwa_threads = max(1, options["cores"] - 4)
@@ -79,7 +91,12 @@ def _map_pair(
         outputs.append("trim.txt")
         trim += " 2>trim.txt"
     target = task.target(
-        name, inputs=list(staged.values()), outputs=outputs, image=image, stage_as=staged, **options
+        f"map_pair_{_target_label(rg.ID)}",
+        inputs=list(staged.values()),
+        outputs=outputs,
+        image=image,
+        stage_as=staged,
+        **options,
     )
     # Embed the small validator so its source participates in gwflow command tracking
     # without tying reuse to the directory where the Python package was installed.
@@ -100,8 +117,7 @@ def _map_pair(
     return target.output("sorted.cram")
 
 
-def _mark_library(task, number, library, crams, fasta_files, parameters, image, options):
-    name = f"mark_library_duplicates_{number}"
+def _mark_library(task, library, crams, fasta_files, parameters, image, options):
     # Both merge and markdup have a main thread. Share spare codec threads.
     extra = max(0, options["cores"] - 2)
     merge_threads = extra // 2
@@ -109,7 +125,7 @@ def _mark_library(task, number, library, crams, fasta_files, parameters, image, 
     lanes = {f"lanes/{i}.cram": cram for i, cram in enumerate(crams)}
     staged = {**fasta_files, **lanes}
     target = task.target(
-        name,
+        f"mark_library_duplicates_{_target_label(library)}",
         inputs=list(staged.values()),
         outputs=["marked.cram", "markdup.json"],
         image=image,
@@ -188,10 +204,9 @@ def align_reads(
     interleaver = files(__package__).joinpath("_interleave.py").read_text(encoding="utf-8")
     by_library = defaultdict(list)
     map_options = stage_options(resources, "map_pair")
-    for number, pair in enumerate(pairs):
+    for pair in pairs:
         sorted_cram = _map_pair(
             task,
-            number,
             pair,
             sample_name,
             reference_files,
@@ -204,8 +219,8 @@ def align_reads(
 
     mark_options = stage_options(resources, "mark_library_duplicates")
     marked = [
-        _mark_library(task, number, lib, crams, fasta_files, parameters, image, mark_options)
-        for number, (lib, crams) in enumerate(by_library.items())
+        _mark_library(task, lib, crams, fasta_files, parameters, image, mark_options)
+        for lib, crams in by_library.items()
     ]
     if len(marked) == 1:
         final = marked[0]
