@@ -56,6 +56,8 @@ Use the input types below to define the FASTQ pairs, their read groups and adapt
 
 The [complete workflow example](example/workflow.py) uses the [sample inputs](example/inputs.example.toml) to define the sample, FASTQ pairs, reference, and [job requests](#size-and-preview-jobs). It loads mapping settings from a [shared profile](example/mapping-profile.toml) and applies any overrides from the sample inputs.
 
+The example follows the MOMA WGS convention. For each pair, set `library`, `flowcell`, and `lane` in `[pairs.read_group]`. The workflow uses the sample name to build `ID = sample.library.flowcell.lane`, sets `LB` to the library, sets `PU` to `flowcell.lane`, and uses `ILLUMINA` for `PL`. You can also supply all four SAM fields (`ID`, `LB`, `PL`, and `PU`) directly to preserve existing read groups.
+
 ## `DnaMappingParameters`
 
 Pass a `DnaMappingParameters` object as `parameters` to override specific settings. Every field defaults to `None`, which lets the version of the tool in the SIF choose its own setting. Omit `parameters` to use all tool defaults. The object cannot change after construction.
@@ -86,7 +88,9 @@ Each read group streams through dnaio, Cutadapt, BWA-MEM2, Samtools fixmate, and
 
 Use the output names to pass results downstream. The integration workflow stages both retained alignment files and runs a regional query after mapping intermediates are cleaned. [Downstream example](tests/integration/workflow.py)
 
-Mapping targets use the read-group ID, as in `map_pair_lane1`. Duplicate-marking targets use the library ID, as in `mark_library_duplicates_lib1`. Labels that contain unsupported characters or need shortening get a readable prefix and a short hash. Target names stay stable when you reorder the FASTQ pairs. After upgrading from numeric target names, gwflow treats existing mapping tasks as changed definitions and plans new attempts.
+Mapping targets use the read-group ID. In the example, lane `L001` on two flowcells produces `map_pair_sample1.lib1.FC101.L001` and `map_pair_sample1.lib1.FC202.L001`. Both belong to `lib1`, so they share one `mark_library_duplicates_lib1` target.
+
+Labels that contain unsupported characters or need shortening get a readable prefix and a short hash. Target names stay stable when you reorder the FASTQ pairs. After upgrading from numeric target names, gwflow treats existing mapping tasks as changed definitions and plans new attempts.
 
 ## Size and preview jobs
 
