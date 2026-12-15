@@ -19,6 +19,70 @@ import runtime_image
 import release
 
 
+class ReleaseVersionTests(unittest.TestCase):
+    def test_accepts_one_increment_and_resets_lower_components(self):
+        for latest, requested in (
+            ("v1.2.3", "v1.2.4"), ("v1.2.3", "v1.3.0"), ("v1.2.3", "v2.0.0"),
+            ("v0.12.9", "v0.12.10"), ("v0.12.9", "v1.0.0"),
+        ):
+            with self.subTest(latest=latest, requested=requested):
+                release.check_release_version(latest, requested)
+
+    def test_rejects_skips_downgrades_and_malformed_tags(self):
+        for requested in (
+            "v1.3.1", "v1.4.0", "v1.2.2", "v.1.2.2", "v1.2.3", "v1.2.5",
+            "v2.1.0", "v2.0.1", "v3.0.0", "v01.3.0", "v1.03.0", "v1.2.04",
+            "v1.2.4.0", "v1.2.4x", "1.3.0", "v1.2.4rc01", "v1.2.4.dev02",
+            "v1.2.4.post1", "v1.2.4+local", "v1.2.4-rc1",
+        ):
+            with self.subTest(requested=requested), self.assertRaises(ValueError):
+                release.check_release_version("v1.2.3", requested)
+
+    def test_prereleases_must_target_an_allowed_version(self):
+        for requested in ("v1.2.4.dev1", "v1.3.0rc1", "v2.0.0b2", "v2.0.0a1.dev2"):
+            with self.subTest(requested=requested):
+                release.check_release_version("v1.2.3", requested)
+        with self.assertRaises(ValueError):
+            release.check_release_version("v1.2.3", "v1.3.1rc1")
+
+    def test_requires_a_canonical_final_baseline(self):
+        for latest in ("", "v1.02.3", "v1.2.3rc1"):
+            with self.subTest(latest=latest), self.assertRaises(ValueError):
+                release.check_release_version(latest, "v1.2.4")
+
+    def test_first_release_requires_a_canonical_tag_and_no_published_final(self):
+        def no_final(path, missing=False):
+            if path == "releases/latest":
+                return None
+            self.assertEqual(path, "releases?page=1&per_page=100")
+            return [{"draft": True, "prerelease": False}, {"draft": False, "prerelease": True}]
+
+        with patch.object(release, "api", side_effect=no_final):
+            release.check_next_release("v0.1.0")
+            with self.assertRaises(ValueError):
+                release.check_next_release("v0.01.0")
+        with patch.object(release, "api", side_effect=[None, [{"draft": False, "prerelease": False}]]):
+            with self.assertRaisesRegex(ValueError, "latest"):
+                release.check_next_release("v0.1.0")
+
+    def test_only_version_changes_need_a_release_lookup_in_pr_ci(self):
+        base = '[project]\nversion = "0.1.2"\n'
+        with (patch.object(subprocess, "check_output", return_value=base),
+              patch.object(release, "api", return_value={"tag_name": "v0.1.2"}) as lookup):
+            with patch.object(release, "project_version", return_value="0.1.2"):
+                release.check_version_change()
+                lookup.assert_not_called()
+            with patch.object(release, "project_version", return_value="0.1.3"):
+                release.check_version_change()
+            with patch.object(release, "project_version", return_value="0.1.4"), self.assertRaises(ValueError):
+                release.check_version_change()
+
+    def test_lookup_errors_do_not_allow_a_release(self):
+        with patch.object(release, "api", side_effect=URLError("offline")):
+            with self.assertRaises(URLError):
+                release.check_next_release("v0.1.0")
+
+
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -31,6 +95,14 @@ class ReleaseTests(unittest.TestCase):
         })
         env.start()
         self.addCleanup(env.stop)
+
+    def test_guard_rejects_skipped_versions_before_publication(self):
+        env = dict(DEFAULT_BRANCH="master", GITHUB_REPOSITORY=f"{release.ORG}/{release.PACKAGE}",
+                   GITHUB_REF_NAME="v0.1.4", GITHUB_REF="refs/tags/v0.1.4", PROTECTED="true")
+        with (patch.dict(os.environ, env), patch.object(release, "project_version", return_value="0.1.4"),
+              patch.object(release, "api", return_value={"tag_name": "v0.1.2"}),
+              self.assertRaisesRegex(ValueError, "v0.1.3, v0.2.0, v1.0.0")):
+            release.guard()
 
     def test_reuse_requires_successful_pr_evidence_for_the_merged_tree(self):
         source, head, tree = "4" * 40, "5" * 40, "6" * 40
@@ -222,11 +294,27 @@ directory.mkdir(parents=True)
                 self.assertIn(data[key], details)
             for run in ("11", "22"):
                 self.assertIn(f"/actions/runs/{run}", details)
+            prerelease = not version.replace(".", "").isdigit()
+            self.assertEqual("--prerelease" in create.call_args.args[0], prerelease)
             existing = dict(tag_name=data["tag"], name=data["tag"], target_commitish=data["source"],
-                            draft=False, body=notes)
+                            draft=False, prerelease=prerelease, body=notes)
             with patch.object(release, "api", return_value=existing), patch.object(subprocess, "run") as create:
                 release.publish_notes(self.work)
                 create.assert_not_called()
+
+    def test_prerelease_does_not_replace_the_latest_final_release(self):
+        tag = "v1.2.3rc1.dev2"
+        with (patch.object(release, "metadata", return_value={"tag": tag, "source": "a" * 40}),
+              patch.dict(os.environ, GITHUB_REPOSITORY="owner/repo", SOURCE_CI="11", GITHUB_RUN_ID="22"),
+              patch.object(release, "render_notes", return_value="preview"),
+              patch.object(release, "api", return_value=None) as lookup,
+              patch.object(subprocess, "run") as create):
+            release.publish_notes(self.work)
+            self.assertIn("--prerelease", create.call_args.args[0])
+            lookup.return_value = dict(tag_name=tag, name=tag, target_commitish="a" * 40,
+                                       draft=False, prerelease=False, body="preview")
+            with self.assertRaisesRegex(ValueError, "Conflict"):
+                release.publish_notes(self.work)
 
     def test_missing_or_blank_summary_names_the_file_to_write(self):
         with patch.object(release, "ROOT", self.work):

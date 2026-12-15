@@ -20,7 +20,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - id: guard
+      - name: Verify the protected tag, version progression, and source CI
+        id: guard
         env:
           GH_TOKEN: ${{ github.token }}
           PROTECTED: ${{ github.ref_protected }}
