@@ -15,7 +15,7 @@ from pathlib import Path
 
 from gwf.backends.local import get_socket_path
 
-from assertions import check_baseline, image_command
+from assertions import alignment_command, check_baseline
 from evidence import build_evidence
 from fixtures.generate import generate
 
@@ -155,7 +155,7 @@ def main():
     samples["tool_defaults"] = {**samples["single"], "use_profile": False}
     write_samples(samples)
     generate(work / "data")
-    evidence = build_evidence(work, image, ROOT / "images/alignment/conda-linux-64.lock")
+    evidence = build_evidence(work, image, ROOT / "images/runtime/envs/alignment/conda-linux-64.lock")
     if evidence["image_registry_ref"]:
         os.environ.pop("ALIGNMENT_SIF", None)
         cache = work / "image-cache"
@@ -163,7 +163,7 @@ def main():
     else:
         os.environ["ALIGNMENT_SIF"] = str(image)
     for tool in (("samtools", "faidx"), ("bwa-mem2", "index")):
-        subprocess.run(image_command(work, image, *tool, "data/reference.fa"), check=True)
+        subprocess.run(alignment_command(work, image, *tool, "data/reference.fa"), check=True)
     gwflow("config", "set", "backend", "local")
     with (work / "workers.log").open("w") as log:
         worker = subprocess.Popen([GWFLOW, "-b", "local", "workers", "-n", "2", "--max-memory", "4g"],

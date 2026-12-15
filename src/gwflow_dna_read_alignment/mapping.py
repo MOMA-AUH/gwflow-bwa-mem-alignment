@@ -19,8 +19,17 @@ from .resources import memory_mib, stage_options, validate_stages
 
 
 _REFERENCE = "ref/genome.fa"
-_CRAM_FORMAT = "--output-fmt cram,version=3.0"
+_CRAM_FORMAT = ("--output-fmt", "cram,version=3.0")
 _TARGET_LABEL_LIMIT = 64  # Leave room in log filenames for the task key and gwflow's IDs.
+
+
+def _alignment_command(*args: str) -> str:
+    return shlex.join(["micromamba", "run", "-p", "/opt/conda/envs/alignment", *args])
+
+
+def _alignment_pipeline(script: str) -> str:
+    # Activate once for the whole pipeline and propagate failures from any stage.
+    return _alignment_command("bash", "-euo", "pipefail", "-c", script)
 
 
 def _target_label(label: str) -> str:
@@ -100,13 +109,12 @@ def _map_pair(
     )
     # Embed the small validator so its source participates in gwflow command tracking
     # without tying reuse to the directory where the Python package was installed.
-    target << (
-        "set -euo pipefail\n"
+    target << _alignment_pipeline(
         f"python -c {shlex.quote(interleaver)} reads/R1.fastq reads/R2.fastq |\n"
         f"  {trim} |\n"
         f"  {shlex.join(bwa)} |\n"
         "  samtools fixmate -@ 0 -m -u - - |\n"
-        f"  samtools sort -@ 0 -m {sort_buffer}M --reference {_REFERENCE} {_CRAM_FORMAT} -o sorted.cram -"
+        f"  samtools sort -@ 0 -m {sort_buffer}M --reference {_REFERENCE} {shlex.join(_CRAM_FORMAT)} -o sorted.cram -"
     )
     if adapter_args:
         task.retain(
@@ -144,10 +152,9 @@ def _mark_library(task, library, crams, fasta_files, parameters, image, options)
         markdup.extend(["-d", str(parameters.optical_duplicate_distance)])
     if parameters.mark_supplementary_duplicates:
         markdup.append("-S")
-    target << (
-        "set -euo pipefail\n"
+    target << _alignment_pipeline(
         f"samtools merge -@ {merge_threads} --reference {_REFERENCE} -u - {' '.join(lanes)} |\n"
-        f"  {shlex.join(markdup)} -f markdup.json --json {_CRAM_FORMAT} - marked.cram"
+        f"  {shlex.join(markdup)} -f markdup.json --json {shlex.join(_CRAM_FORMAT)} - marked.cram"
     )
     task.retain(
         f"markdup.{library}",
@@ -181,7 +188,7 @@ def align_reads(
         manifest = json.loads(files(__package__).joinpath("image-manifest.json").read_text(encoding="utf-8"))
         if not manifest:
             raise ValueError("This build has no published alignment image. Pass image= with an absolute SIF path.")
-        image = manifest["alignment"]["registry_ref"]
+        image = manifest["runtime"]["registry_ref"]
     else:
         image = Path(image)
         if not image.is_absolute() or not image.name:
@@ -236,9 +243,9 @@ def align_reads(
             stage_as=staged,
             **options,
         )
-        merge << (
-            f"samtools merge -@ {options['cores'] - 1} --reference {_REFERENCE} {_CRAM_FORMAT} "
-            f"-o merged.cram {' '.join(libraries)}"
+        merge << _alignment_command(
+            "samtools", "merge", "-@", str(options["cores"] - 1), "--reference", _REFERENCE,
+            *_CRAM_FORMAT, "-o", "merged.cram", *libraries,
         )
         final = merge.output("merged.cram")
 
@@ -251,7 +258,9 @@ def align_reads(
         stage_as={"alignment.cram": final},
         **options,
     )
-    index << f"samtools index -@ {options['cores'] - 1} alignment.cram alignment.cram.crai"
+    index << _alignment_command(
+        "samtools", "index", "-@", str(options["cores"] - 1), "alignment.cram", "alignment.cram.crai"
+    )
     task.retain("cram", source=final, path="alignment.cram")
     task.retain("crai", source=index.output("alignment.cram.crai"), path="alignment.cram.crai")
     return task

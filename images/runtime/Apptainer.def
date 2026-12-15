@@ -1,0 +1,28 @@
+Bootstrap: docker
+From: mambaorg/micromamba@sha256:07f1a5db3a545a0b1b0b1c8835ba654b67a8479ec77513f2a236f45e6687629b
+
+# Build from images/runtime. Each directory name selects one prefix.
+%files
+    envs /opt/gwflow-envs
+
+%post
+    set -eu
+    export MAMBA_ROOT_PREFIX=/opt/conda
+    for env in /opt/gwflow-envs/*; do
+        micromamba create --yes --prefix "/opt/conda/envs/${env##*/}" --file "$env/conda-linux-64.lock"
+    done
+    micromamba clean --all --yes
+
+%test
+    set -e
+    # The build test can have a read-only home. Micromamba writes process records.
+    XDG_CACHE_HOME=$(mktemp -d)
+    export XDG_CACHE_HOME
+    trap 'rm -rf -- "$XDG_CACHE_HOME"' EXIT
+    micromamba run -p /opt/conda/envs/alignment python -Ic '
+import dnaio, os, sys
+assert os.environ["CONDA_PREFIX"] == sys.prefix == "/opt/conda/envs/alignment"
+'
+    micromamba run -p /opt/conda/envs/alignment bwa-mem2 version
+    micromamba run -p /opt/conda/envs/alignment samtools --version
+    micromamba run -p /opt/conda/envs/alignment cutadapt --version

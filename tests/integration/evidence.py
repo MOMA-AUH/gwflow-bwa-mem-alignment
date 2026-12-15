@@ -9,7 +9,7 @@ from importlib.metadata import version
 from importlib.resources import files
 from pathlib import Path
 
-from assertions import image_command
+from assertions import alignment_command, image_command
 
 
 def build_evidence(work, image, lock):
@@ -20,20 +20,22 @@ def build_evidence(work, image, lock):
         image_sha = hashlib.file_digest(stream, "sha256").hexdigest()
     manifest = json.loads(package_root.joinpath("image-manifest.json").read_text())
     if manifest:
-        assert manifest["alignment"]["sif_sha256"] == image_sha, manifest
+        assert manifest["runtime"]["sif_sha256"] == image_sha, manifest
 
-    def run_image(*args):
-        return subprocess.check_output(image_command(work, image, *args))
+    embedded = image_command(work, image, "cat", "/opt/gwflow-envs/alignment/conda-linux-64.lock")
+    assert subprocess.check_output(embedded) == lock.read_bytes(), "Embedded image lock differs"
 
-    assert run_image("cat", "/opt/alignment.lock") == lock.read_bytes(), "Embedded image lock differs"
+    def run_alignment(*args):
+        return subprocess.check_output(alignment_command(work, image, *args))
+
     tools = {}
     image_packages = {}
     for tool, option, expected in (("bwa-mem2", "version", "2.3"),
                                    ("samtools", "--version-only", "1.22.1"),
                                    ("cutadapt", "--version", "5.1")):
-        tools[tool] = run_image(tool, option).decode().strip()
+        tools[tool] = run_alignment(tool, option).decode().strip()
         # The BWA executable's version banner can differ from its package version.
-        record = json.loads(run_image("python", "-Ic", """
+        record = json.loads(run_alignment("python", "-Ic", """
 import sys
 from pathlib import Path
 
@@ -58,5 +60,5 @@ print(path.read_text())
         "image_tools": tools,
         "image_conda_packages": image_packages,
         "sif_sha256": image_sha,
-        "image_registry_ref": manifest.get("alignment", {}).get("registry_ref"),
+        "image_registry_ref": manifest.get("runtime", {}).get("registry_ref"),
     }

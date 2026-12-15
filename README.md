@@ -117,10 +117,10 @@ set -euo pipefail
 build_dir=$(mktemp -d "${scratch_root:?}/map-dna.XXXXXXXX")
 channels=(--override-channels -c MOMA-AUH -c gwforg -c conda-forge)
 conda env create -p "$build_dir/tools" -f environment.yml
-(cd images/alignment && apptainer build --fakeroot "$build_dir/alignment.sif" Apptainer.def)
-export ALIGNMENT_SIF="$build_dir/alignment.sif"
-sha256sum "$ALIGNMENT_SIF" | tee "$build_dir/alignment.sif.sha256"
-apptainer exec --cleanenv "$ALIGNMENT_SIF" samtools --version
+(cd images/runtime && apptainer build --fakeroot "$build_dir/runtime.sif" Apptainer.def)
+export ALIGNMENT_SIF="$build_dir/runtime.sif"
+sha256sum "$ALIGNMENT_SIF" | tee "$build_dir/runtime.sif.sha256"
+apptainer exec --cleanenv "$ALIGNMENT_SIF" micromamba run -p /opt/conda/envs/alignment samtools --version
 
 mkdir "$build_dir/source"
 cp -R LICENSE README.md pyproject.toml src conda-recipe "$build_dir/source/"
@@ -132,7 +132,9 @@ conda create -y -p "$build_dir/env" --override-channels -c "file://$build_dir/ch
 conda activate "$build_dir/env"
 ```
 
-The build copies working-tree sources. The image definition pins the base image by digest and installs the tools in the `alignment` Conda environment. The image includes the locked tool versions and SHA-256 checksums at `/opt/alignment.lock`. The local package has an empty image manifest.
+The build copies working-tree sources. The local package has an empty image manifest. The [runtime image](images/runtime/Apptainer.def) pins the base image by digest and installs the [alignment environment](images/runtime/envs/alignment) at `/opt/conda/envs/alignment`. Its lock is available at `/opt/gwflow-envs/alignment/conda-linux-64.lock`.
+
+Each target uses `micromamba run -p /opt/conda/envs/alignment` to activate the environment once for the whole command or pipeline. Use the same prefix when running tools directly in the SIF, as in the Samtools example above. Custom images must provide Micromamba, Bash, and the alignment environment at that path. The updated commands and image can cause gwflow to plan new attempts after an upgrade.
 
 To try the sample workflow with your own inputs, copy the three files from [`example/`](example/) into a shared run directory. Rename `inputs.example.toml` to `inputs.toml`. Fill in the sample, FASTQs, reference files, and job requests. Use the same `ALIGNMENT_SIF` and follow the [Slurm preview steps](#size-and-preview-jobs).
 
@@ -146,3 +148,26 @@ python tests/integration/run_local.py --image "$ALIGNMENT_SIF" --workdir "$build
 ```
 
 The fixture creates synthetic data under its work directory. It checks mapping with tool defaults and with the example profile. It also checks mate-validation failures, cleanup, indexed access, reuse, and separate attempts after caller changes. Keep approved production data on the cluster.
+
+
+## Change the runtime environments
+
+Each directory under `images/runtime/envs/` defines one environment in the shared SIF.
+To add an environment, create a directory with a lowercase name, write its
+`environment.yml`, and generate a Linux lock. Run these commands on x86-64 Linux
+with `env` set to the directory you changed.
+
+```bash
+env=images/runtime/envs/alignment
+scratch=$(mktemp -d)
+conda env create -p "$scratch/tools" -f "$env/environment.yml"
+conda list -p "$scratch/tools" --explicit --sha256 > "$env/conda-linux-64.lock"
+```
+
+Review and commit both files. The entire `envs/` directory is copied into the
+public image. Keep credentials and unrelated files out of it. Use
+`micromamba run -p /opt/conda/envs/<name> <tool>` in the relevant targets.
+For pipelines, run `bash -euo pipefail -c` under one activation so that every
+stage inherits the environment and failures propagate. Add a probe to
+`%test` in the image definition. Rebuild and test the SIF. CI checks the lock
+and installed package hashes for each environment.
