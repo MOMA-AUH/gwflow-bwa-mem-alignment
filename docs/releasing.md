@@ -12,6 +12,32 @@ Configure the GitHub environment `anaconda-release` to allow deployments only fr
 
 The hosted Ubuntu jobs install native x86-64 Apptainer. They need access to GitHub, GHCR, Docker Hub, and the Conda channels. They use synthetic reads and references. Each worker process uses a SIF file staged on its host.
 
+## Check the version before preparing a release
+
+From the package repository, run the read-only check with the proposed tag.
+Replace the example with your requested version.
+
+```bash
+REQUESTED_TAG=v0.1.3
+python3 scripts/release.py check-version "$REQUESTED_TAG"
+```
+
+The check uses this package's latest published final GitHub release. From
+`v0.1.2`, the allowed next versions are `v0.1.3`, `v0.2.0`, and `v1.0.0`.
+Increment one component by one and reset all lower components to zero.
+Use three decimal components without leading zeros. Put the `v` only in
+the tag. For a new repository, the first release can use any valid base
+version, such as `v0.1.0`, once GitHub confirms there is no published final.
+
+For an explicit prerelease, use the same allowed base with an `aN`, `bN`,
+or `rcN` suffix, an optional `.devN`, or just `.devN`. Examples include
+`v0.1.3rc1` and `v0.2.0a1.dev2`. GitHub marks these as prereleases, so they
+do not advance the final release baseline.
+
+Pull request CI checks changes to the package version before building the
+image. The release workflow checks again when the protected tag is pushed.
+A failed lookup stops the check. Resolve the error before tagging.
+
 ## Qualify the source
 
 1. Set the intended version in `pyproject.toml`. Check the Conda build number and string in `conda-recipe/meta.yaml`.
@@ -41,7 +67,7 @@ The upload job compares any existing Anaconda.org distribution with the saved ch
 
 Open the existing tagged run. Inspect the failed job and its logs. Correct the transient credential, registry, channel-indexing, or runner issue. Rerun the failed jobs in the same run. Request a rerun only when authorized to execute the workflow.
 
-A complete rerun also checks for the original `sif-candidate` and `release-package` artifacts by run ID. It verifies saved checksums and source identities. The workflow reuses any matching remote SIF, Conda distribution, or release. A conflict stops publication. Investigate it before deciding on a new release identity. Keep saved artifacts available through the retry period.
+Once a final release is published, a new authorization for that same version fails the version check. Before publication, a complete rerun checks for the original `sif-candidate` and `release-package` artifacts by run ID. It verifies saved checksums and source identities. The workflow reuses any matching remote SIF, Conda distribution, or release. A conflict stops publication. Investigate it before deciding on a new release identity. Keep saved artifacts available through the retry period.
 
 The v0.1.0 release description was edited after publication. Rerunning the notes job from that tag would report a conflict because it compares the live description with its original text.
 

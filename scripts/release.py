@@ -19,9 +19,29 @@ ORG = "MOMA-AUH"
 MIN_GWFLOW = "1.1.0"
 
 
+# Keep the version policy in sync with gwflow/tests/check_release_version.py.
+NUMBER = r"(?:0|[1-9][0-9]*)"
+FINAL_TAG = rf"v{NUMBER}\.{NUMBER}\.{NUMBER}"
+# A Python package prerelease can also be a development build, e.g. rc1.dev2.
+RELEASE_TAG = rf"({FINAL_TAG})(?:(?:a|b|rc){NUMBER})?(?:\.dev{NUMBER})?"
+
+
+def check_release_version(latest, requested):
+    if not re.fullmatch(FINAL_TAG, latest):
+        raise ValueError(f"Expected a canonical published final tag, got {latest!r}")
+    major, minor, patch = map(int, latest[1:].split("."))
+    allowed = (f"v{major}.{minor}.{patch + 1}", f"v{major}.{minor + 1}.0", f"v{major + 1}.0.0")
+    candidate = re.fullmatch(RELEASE_TAG, requested)
+    if candidate is None or candidate[1] not in allowed:
+        raise ValueError(f"{requested!r} cannot follow {latest}. Next release versions are {', '.join(allowed)}.")
+
+
 def api(path, missing=False):
-    request = Request(f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/{path}", headers={
-        "Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json"})
+    repo = os.environ.get("GITHUB_REPOSITORY", f"{ORG}/{PACKAGE}")
+    headers = {"Accept": "application/vnd.github+json"}
+    if token := os.environ.get("GH_TOKEN"):
+        headers["Authorization"] = "Bearer " + token
+    request = Request(f"https://api.github.com/repos/{repo}/{path}", headers=headers)
     try:
         with urlopen(request, timeout=60) as response:
             return json.load(response)
@@ -42,9 +62,29 @@ def pages(path, key, **filters):
     raise ValueError(f"Too many pages: {path}")
 
 
+def check_next_release(tag):
+    latest = api("releases/latest", missing=True)
+    if latest is not None:
+        check_release_version(latest["tag_name"], tag)
+        return
+    # A missing latest release alone cannot distinguish a new package from a failed lookup.
+    if any(not row["draft"] and not row["prerelease"] for row in pages("releases", None)):
+        raise ValueError("GitHub did not identify the latest published final release")
+    if not re.fullmatch(RELEASE_TAG, tag):
+        raise ValueError(f"Expected a canonical first release tag, got {tag!r}")
+
+
 def project_version():
     with (ROOT / "pyproject.toml").open("rb") as file:
         return tomllib.load(file)["project"]["version"]
+
+
+def check_version_change():
+    # The first parent of GitHub's PR merge commit is the base branch.
+    base = subprocess.check_output(["git", "show", "HEAD^1:pyproject.toml"], text=True)
+    version = project_version()
+    if version != tomllib.loads(base)["project"]["version"]:
+        check_next_release("v" + version)
 
 
 def matching_pr_ci(source, branch, tree):
@@ -87,8 +127,9 @@ def guard():
     source = env["GITHUB_SHA"]
     branch = env["DEFAULT_BRANCH"]
     if (env["GITHUB_REF"] != "refs/tags/" + tag or env["PROTECTED"] != "true"
-            or tag != "v" + project_version() or not re.fullmatch(r"v[0-9][A-Za-z0-9.+_-]*", tag)):
+            or tag != "v" + project_version()):
         raise ValueError("The protected tag must equal v followed by the package version")
+    check_next_release(tag)
     for args in (["rev-parse", "HEAD"], ["rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}"]):
         if subprocess.check_output(["git", *args], text=True).strip() != source:
             raise ValueError("The checked-out commit and tag must match the event")
@@ -242,20 +283,35 @@ def publish_notes(directory):
     source = data["source"]
     repo = os.environ["GITHUB_REPOSITORY"]
     notes = render_notes(data, repo, os.environ["SOURCE_CI"], os.environ["GITHUB_RUN_ID"])
+    prerelease = re.fullmatch(FINAL_TAG, tag) is None
     old = api("releases/tags/" + quote(tag, safe=""), missing=True)
     if old is not None:
         if (old["tag_name"] != tag or old["name"] != tag or old["target_commitish"] != source
-                or old["draft"] or old["body"].replace("\r\n", "\n").rstrip() != notes.rstrip()):
+                or old["draft"] or old["prerelease"] != prerelease
+                or old["body"].replace("\r\n", "\n").rstrip() != notes.rstrip()):
             raise ValueError("Conflict with the existing GitHub release")
         return
-    subprocess.run(["gh", "release", "create", tag, "--verify-tag", "--target", source, "--title", tag,
-                    "--notes-file", "-", "--repo", repo], input=notes, text=True, check=True)
+    command = ["gh", "release", "create", tag, "--verify-tag", "--target", source, "--title", tag,
+               "--notes-file", "-", "--repo", repo]
+    if prerelease:
+        command.append("--prerelease")
+    subprocess.run(command, input=notes, text=True, check=True)
 
 
 if __name__ == "__main__":
     action, *args = sys.argv[1:]
     if action == "guard":
         guard()
+    elif action == "check-version-change":
+        check_version_change()
+    elif action == "check-version":
+        if len(args) != 1:
+            sys.exit("Usage: python3 scripts/release.py check-version vX.Y.Z")
+        try:
+            check_next_release(args[0])
+        except (ValueError, URLError) as error:
+            sys.exit(str(error))
+        print(f"Allowed release tag: {args[0]}")
     elif action == "reuse-pr-ci":
         reuse_pr_ci()
     elif action == "saved":
