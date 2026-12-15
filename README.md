@@ -128,7 +128,7 @@ conda run -p "$build_dir/tools" conda-build --no-anaconda-upload "${channels[@]}
     --output-folder "$build_dir/channel" "$build_dir/source/conda-recipe"
 conda create -y -p "$build_dir/env" --override-channels -c "file://$build_dir/channel" \
     -c MOMA-AUH -c gwforg -c conda-forge \
-    'python=3.12' 'gwflow=1.1.0' 'gwflow-dna-read-alignment=0.1.1=py_0'
+    'python=3.12' 'gwflow=1.1.0' 'gwflow-dna-read-alignment=0.1.2=py_0'
 conda activate "$build_dir/env"
 ```
 
