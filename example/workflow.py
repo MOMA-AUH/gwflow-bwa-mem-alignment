@@ -15,6 +15,22 @@ from gwflow_dna_read_alignment import (
 )
 
 
+def read_group(sample_name, metadata):
+    """Use an explicit SAM read group or build one using the MOMA WGS convention."""
+    if "ID" in metadata:
+        return ReadGroup(**metadata)
+    if set(metadata) != {"library", "flowcell", "lane"}:
+        raise ValueError("Supply library, flowcell, and lane or a complete ID, LB, PL, PU read group")
+    library = metadata["library"]
+    platform_unit = f"{metadata['flowcell']}.{metadata['lane']}"
+    return ReadGroup(
+        ID=f"{sample_name}.{library}.{platform_unit}",
+        LB=library,
+        PL="ILLUMINA",
+        PU=platform_unit,
+    )
+
+
 here = Path(__file__).resolve().parent
 config = tomllib.loads((here / "inputs.toml").read_text())
 profile = tomllib.loads((here / "mapping-profile.toml").read_text())["mapping"]
@@ -25,7 +41,7 @@ pairs = [
     FastqPair(
         r1=pair["r1"],
         r2=pair["r2"],
-        read_group=ReadGroup(**pair["read_group"]),
+        read_group=read_group(sample["name"], pair["read_group"]),
         adapters=Adapters(**pair.get("adapters", {})),
     )
     for pair in config["pairs"]

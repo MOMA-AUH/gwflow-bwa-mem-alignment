@@ -11,7 +11,7 @@ bwa_indexes = [
 
 [sample]
 key = "sample1"
-name = "Sample 1"
+name = "sample1"
 
 [mapping_overrides]
 # minimum_read_length = 30
@@ -51,18 +51,26 @@ walltime = "01:00:00"
 # account = "my-project"
 
 [[pairs]]
-r1 = "/shared/reads/sample1_R1.fastq.gz"
-r2 = "/shared/reads/sample1_R2.fastq.gz"
+r1 = "/shared/reads/sample1_lib1_FC101_L001_R1.fastq.gz"
+r2 = "/shared/reads/sample1_lib1_FC101_L001_R2.fastq.gz"
 
+# ID = sample1.lib1.FC101.L001, PU = FC101.L001
 [pairs.read_group]
-ID = "flowcell.lane1"
-LB = "library1"
-PL = "ILLUMINA"
-PU = "flowcell.lane1"
+library = "lib1"
+flowcell = "FC101"
+lane = "L001"
 
 # Supply the known 3′ adapter for either mate, or omit both.
 # [pairs.adapters]
 # r1 = "AGATCGGAAGAGC"
 # r2 = "CTGTCTCTTATA"
 
-# Repeat [[pairs]] and [pairs.read_group] for each additional read group.
+# The same library and lane on another flowcell form a distinct read group.
+[[pairs]]
+r1 = "/shared/reads/sample1_lib1_FC202_L001_R1.fastq.gz"
+r2 = "/shared/reads/sample1_lib1_FC202_L001_R2.fastq.gz"
+
+[pairs.read_group]
+library = "lib1"
+flowcell = "FC202"
+lane = "L001"
