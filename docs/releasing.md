@@ -6,7 +6,7 @@ The version in `pyproject.toml` sets the package version and its matching releas
 
 Enable Actions for the repository. Keep the default workflow token read-only. Protect the default branch and require the GitHub Actions check named `mapping-ci`. Apply the update and deletion rules to `v*` tags. Grant tag creation only to authorized maintainers through the organization's release process.
 
-Give GitHub Actions in this repository access to the GHCR package `gwflow-dna-read-alignment` in the MOMA-AUH organization. The image upload job requests `packages: write`. The image lookup job requests `packages: read`. Keep the `build-<fingerprint>` tags and their manifests while any supported Conda build references their digests. MOMA-AUH allows public packages. Verify visibility on the first push. If GitHub reports a private package, review its contents before changing visibility to **Public** in the package settings. The change applies to all versions and cannot be reversed. Rerun the failed jobs after confirming anonymous access.
+Give GitHub Actions in this repository access to the GHCR package `gwflow-bwa-mem-dna-alignment` in the MOMA-AUH organization. The image upload job requests `packages: write`. The image lookup job requests `packages: read`. Keep the `build-<fingerprint>` tags and their manifests while any supported Conda build references their digests. MOMA-AUH allows public packages. Verify visibility on the first push. If GitHub reports a private package, review its contents before changing visibility to **Public** in the package settings. The change applies to all versions and cannot be reversed. Rerun the failed jobs after confirming anonymous access.
 
 Configure the GitHub environment `anaconda-release` to allow deployments only from tags matching `v*`. Store `ANACONDA_API_TOKEN` as a GitHub Actions repository secret. Give the token upload access for the mapping package in the MOMA-AUH Anaconda.org channel. The Conda upload job uses the environment and reads the repository secret. The release notes job requests `contents: write`.
 
@@ -18,12 +18,12 @@ From the package repository, run the read-only check with the proposed tag.
 Replace the example with your requested version.
 
 ```bash
-REQUESTED_TAG=v0.1.3
+REQUESTED_TAG=v0.1.1
 python3 scripts/release.py check-version "$REQUESTED_TAG"
 ```
 
 The check uses this package's latest published final GitHub release. From
-`v0.1.2`, the allowed next versions are `v0.1.3`, `v0.2.0`, and `v1.0.0`.
+`v0.1.0`, the allowed next versions are `v0.1.1`, `v0.2.0`, and `v1.0.0`.
 Increment one component by one and reset all lower components to zero.
 Use three decimal components without leading zeros. Put the `v` only in
 the tag. For a new repository, the first release can use any valid base
@@ -31,7 +31,7 @@ version, such as `v0.1.0`, once GitHub confirms there is no published final.
 
 For an explicit prerelease, use the same allowed base with an `aN`, `bN`,
 or `rcN` suffix, an optional `.devN`, or just `.devN`. Examples include
-`v0.1.3rc1` and `v0.2.0a1.dev2`. GitHub marks these as prereleases, so they
+`v0.1.1rc1` and `v0.2.0a1.dev2`. GitHub marks these as prereleases, so they
 do not advance the final release baseline.
 
 Pull request CI checks changes to the package version before building the
@@ -42,7 +42,7 @@ A failed lookup stops the check. Resolve the error before tagging.
 
 1. Set the intended version in `pyproject.toml`. Check the Conda build number and string in `conda-recipe/meta.yaml`.
    Write the opening of the GitHub release notes in `docs/releases/v<version>.md` as part of the same PR. Lead with what workflow users can do or what changes for them. Include any upgrade steps, access requirements, or compatibility changes they need to act on. The publisher adds the tested install command, the workflow example, and a collapsed section with checksums and test evidence. See [the v0.1.0 summary](releases/v0.1.0.md) for an example.
-2. Leave `src/gwflow_dna_read_alignment/image-manifest.json` equal to `{}`.
+2. Leave `src/gwflow_bwa_mem_dna_alignment/image-manifest.json` equal to `{}`.
 3. Merge the reviewed change through the protected default branch.
 4. Wait for the default-branch push run of `ci.yml` to complete successfully.
 5. When authorized to publish, tag that commit with `v` followed by the exact package version.
@@ -68,8 +68,6 @@ The upload job compares any existing Anaconda.org distribution with the saved ch
 Open the existing tagged run. Inspect the failed job and its logs. Correct the transient credential, registry, channel-indexing, or runner issue. Rerun the failed jobs in the same run. Request a rerun only when authorized to execute the workflow.
 
 Once a final release is published, a new authorization for that same version fails the version check. Before publication, a complete rerun checks for the original `sif-candidate` and `release-package` artifacts by run ID. It verifies saved checksums and source identities. The workflow reuses any matching remote SIF, Conda distribution, or release. A conflict stops publication. Investigate it before deciding on a new release identity. Keep saved artifacts available through the retry period.
-
-The v0.1.0 release description was edited after publication. Rerunning the notes job from that tag would report a conflict because it compares the live description with its original text.
 
 ## Use a released build
 
