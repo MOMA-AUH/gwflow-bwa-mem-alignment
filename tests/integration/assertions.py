@@ -97,9 +97,9 @@ def check_baseline(work, image):
     )
     check_sample(
         work, image, "multi",
-        {"a1": ("libA", "FC.2", "DonorM", "ILLUMINA"),
-         "a2": ("libA", "FC.3", "DonorM", "ILLUMINA"),
-         "b1": ("libB", "FC.4", "DonorM", "ILLUMINA")},
+        {"a1": ("libA", "FC.2", "2Donor-M_test.1", "ILLUMINA"),
+         "a2": ("libA", "FC.3", "2Donor-M_test.1", "ILLUMINA"),
+         "b1": ("libB", "FC.4", "2Donor-M_test.1", "ILLUMINA")},
         [("2:1", "a1", 80, 80, False), ("2:2", "a1", 80, 80, False),
          ("3:1", "a2", 80, 80, True), ("3:2", "a2", 93, 92, False),
          ("4:1", "b1", 80, 80, False), ("4:2", "b1", 93, 80, False)],

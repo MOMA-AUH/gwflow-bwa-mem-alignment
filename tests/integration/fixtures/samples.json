@@ -10,7 +10,7 @@
     ]
   },
   "multi": {
-    "sample_name": "DonorM",
+    "sample_name": "2Donor-M_test.1",
     "pairs": [
       {
         "r1": "data/a1.R1.fastq.gz", "r2": "data/a1.R2.fastq.gz",

@@ -45,6 +45,8 @@ cram = mapping.outputs["cram"]
 crai = mapping.outputs["crai"]
 ```
 
+Start `sample_name` with an ASCII letter or digit. The remaining characters can be ASCII letters, digits, periods, underscores, or hyphens. For example, use `Case-01_A.1` as the sample name and `case_01` as the separate gwflow task key. During workflow construction, `align_reads` rejects invalid names and preserves valid names exactly in every read group's `SM` field.
+
 Use the input types below to define the FASTQ pairs, their read groups and adapters, and the reference files for `align_reads`.
 
 | Input | Supply |
@@ -139,7 +141,7 @@ conda run -p "$build_dir/tools" conda-build --no-anaconda-upload "${channels[@]}
     --output-folder "$build_dir/channel" "$build_dir/source/conda-recipe"
 conda create -y -p "$build_dir/env" --override-channels -c "file://$build_dir/channel" \
     -c MOMA-AUH -c gwforg -c conda-forge \
-    'python=3.12' 'gwflow=1.1.0' 'gwflow-bwa-mem-alignment=0.1.1=py_0'
+    'python=3.12' 'gwflow=1.1.0' 'gwflow-bwa-mem-alignment=0.1.2=py_0'
 conda activate "$build_dir/env"
 ```
 
