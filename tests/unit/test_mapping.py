@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from gwflow import Workflow
-from gwflow_bwa_mem_dna_alignment import (
+from gwflow_bwa_mem_alignment import (
     Adapters,
     DnaMappingParameters,
     FastqPair,
@@ -122,7 +122,7 @@ class MappingTests(unittest.TestCase):
             manifest = package / "image-manifest.json"
             manifest.write_text("{}")
             (package / "_interleave.py").write_text("")
-            with patch("gwflow_bwa_mem_dna_alignment.mapping.files", return_value=package):
+            with patch("gwflow_bwa_mem_alignment.mapping.files", return_value=package):
                 with self.assertRaisesRegex(ValueError, "no published alignment image"):
                     build_task(image=None)
                 manifest.write_text(json.dumps({"runtime": {"registry_ref": reference}}))

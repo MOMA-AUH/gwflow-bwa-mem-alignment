@@ -24,13 +24,13 @@ requirements:
 
 test:
   imports:
-    - gwflow_bwa_mem_dna_alignment
+    - gwflow_bwa_mem_alignment
   commands:
-    - python -c "from gwflow_bwa_mem_dna_alignment import Adapters, DnaMappingParameters, FastqPair, ReadGroup, ReferenceBundle, align_reads"
-    - python -c "import json; from importlib.resources import files; json.loads(files('gwflow_bwa_mem_dna_alignment').joinpath('image-manifest.json').read_text())"
+    - python -c "from gwflow_bwa_mem_alignment import Adapters, DnaMappingParameters, FastqPair, ReadGroup, ReferenceBundle, align_reads"
+    - python -c "import json; from importlib.resources import files; json.loads(files('gwflow_bwa_mem_alignment').joinpath('image-manifest.json').read_text())"
 
 about:
   summary: {{ project["description"] }}
-  home: https://github.com/MOMA-AUH/gwflow-bwa-mem-dna-alignment
+  home: https://github.com/MOMA-AUH/gwflow-bwa-mem-alignment
   license: MIT
   license_file: LICENSE

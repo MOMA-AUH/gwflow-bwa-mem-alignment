@@ -6,7 +6,7 @@ The version in `pyproject.toml` sets the package version and its matching releas
 
 Enable Actions for the repository. Keep the default workflow token read-only. Protect the default branch and require the GitHub Actions check named `mapping-ci`. Apply the update and deletion rules to `v*` tags. Grant tag creation only to authorized maintainers through the organization's release process.
 
-Give GitHub Actions in this repository access to the GHCR package `gwflow-bwa-mem-dna-alignment` in the MOMA-AUH organization. The image upload job requests `packages: write`. The image lookup job requests `packages: read`. Keep the `build-<fingerprint>` tags and their manifests while any supported Conda build references their digests. MOMA-AUH allows public packages. Verify visibility on the first push. If GitHub reports a private package, review its contents before changing visibility to **Public** in the package settings. The change applies to all versions and cannot be reversed. Rerun the failed jobs after confirming anonymous access.
+Give GitHub Actions in this repository access to the GHCR package `gwflow-bwa-mem-alignment` in the MOMA-AUH organization. The image upload job requests `packages: write`. The image lookup job requests `packages: read`. Keep the `build-<fingerprint>` tags and their manifests while any supported Conda build references their digests. MOMA-AUH allows public packages. Verify visibility on the first push. If GitHub reports a private package, review its contents before changing visibility to **Public** in the package settings. The change applies to all versions and cannot be reversed. Rerun the failed jobs after confirming anonymous access.
 
 Configure the GitHub environment `anaconda-release` to allow deployments only from tags matching `v*`. Store `ANACONDA_API_TOKEN` as a GitHub Actions repository secret. Give the token upload access for the mapping package in the MOMA-AUH Anaconda.org channel. The Conda upload job uses the environment and reads the repository secret. The release notes job requests `contents: write`.
 
@@ -42,7 +42,7 @@ A failed lookup stops the check. Resolve the error before tagging.
 
 1. Set the intended version in `pyproject.toml`. Check the Conda build number and string in `conda-recipe/meta.yaml`.
    Write the opening of the GitHub release notes in `docs/releases/v<version>.md` as part of the same PR. Lead with what workflow users can do or what changes for them. Include any upgrade steps, access requirements, or compatibility changes they need to act on. The publisher adds the tested install command, the workflow example, and a collapsed section with checksums and test evidence. See [the v0.1.0 summary](releases/v0.1.0.md) for an example.
-2. Leave `src/gwflow_bwa_mem_dna_alignment/image-manifest.json` equal to `{}`.
+2. Leave `src/gwflow_bwa_mem_alignment/image-manifest.json` equal to `{}`.
 3. Merge the reviewed change through the protected default branch.
 4. Wait for the default-branch push run of `ci.yml` to complete successfully.
 5. When authorized to publish, tag that commit with `v` followed by the exact package version.

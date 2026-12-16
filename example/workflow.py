@@ -5,7 +5,7 @@ import tomllib
 from pathlib import Path
 
 from gwflow import Workflow
-from gwflow_bwa_mem_dna_alignment import (
+from gwflow_bwa_mem_alignment import (
     Adapters,
     DnaMappingParameters,
     FastqPair,

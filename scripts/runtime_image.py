@@ -18,7 +18,7 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTEXT = ROOT / "images/runtime"
-NAME = "moma-auh/gwflow-bwa-mem-dna-alignment"
+NAME = "moma-auh/gwflow-bwa-mem-alignment"
 REGISTRY = f"oras://ghcr.io/{NAME}"
 BUILD_OPTIONS = ["--arch", "amd64", "--disable-cache"]
 SHA = r"[0-9a-f]{64}"
@@ -218,7 +218,7 @@ def publish(directory):
         digest = resolve(tag)
     ref = f"{REGISTRY}@{digest}"
     package = subprocess.check_output([
-        "gh", "api", "orgs/MOMA-AUH/packages/container/gwflow-bwa-mem-dna-alignment"], text=True)
+        "gh", "api", "orgs/MOMA-AUH/packages/container/gwflow-bwa-mem-alignment"], text=True)
     visibility = json.loads(package)["visibility"]
     if visibility != "public":
         raise ValueError(f"Release images must be public. GHCR reports {visibility!r} for {NAME}.")
