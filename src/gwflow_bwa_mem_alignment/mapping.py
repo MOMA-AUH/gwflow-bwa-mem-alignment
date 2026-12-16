@@ -19,7 +19,7 @@ from .resources import memory_mib, stage_options, validate_stages
 
 
 _REFERENCE = "ref/genome.fa"
-_CRAM_FORMAT = ("--output-fmt", "cram,version=3.0")
+_CRAM_FORMAT = ("--output-fmt", "cram,version=3.0,store_nm=1")
 _TARGET_LABEL_LIMIT = 64  # Leave room in log filenames for the task key and gwflow's IDs.
 
 
