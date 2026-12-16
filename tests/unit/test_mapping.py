@@ -33,7 +33,7 @@ IMAGE = "/local/alignment.sif"
 
 def build_task(**changes):
     kwargs = dict(
-        sample_name="Sample A",
+        sample_name="Sample_A",
         reference=REFERENCE,
         fastq_pairs=[PAIR],
         parameters=PARAMETERS,
@@ -59,12 +59,25 @@ class InputTests(unittest.TestCase):
         ref = ReferenceBundle("fasta/ref.fa", "index/ref.fa.fai", reversed_indexes)
         self.assertEqual(ref.bwa_indexes, tuple(Path("sidecars") / name for name in INDEXES))
 
-    def test_sample_and_pair_validation(self):
+    def test_sample_name_is_preserved_in_the_read_group(self):
+        for name in ("A", "0", "123", "2Donor-M_test.1", "a..b", "A_"):
+            with self.subTest(sample_name=name):
+                mapping = build_task(sample_name=name).targets["map_pair_lane1"]
+                self.assertIn(rf"\tSM:{name}\t", mapping.spec)
+
+    def test_invalid_sample_names_fail_during_task_construction(self):
+        for name in (
+            None, 123, "", " ", "Sample A", " Sample", "Sample ", "Sample\n",
+            "bad\tSM:value", ".case", "_case", "-case", "Case/01", r"Case\01",
+            "Case:01", "Case;01", "Prøve", "１",
+        ):
+            with self.subTest(sample_name=name), self.assertRaisesRegex(ValueError, "sample_name"):
+                build_task(sample_name=name)
+
+    def test_pair_validation(self):
         for changes in (
             dict(fastq_pairs=[]),
             dict(fastq_pairs=[PAIR, PAIR]),
-            dict(sample_name=""),
-            dict(sample_name="bad\tSM:value"),
         ):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 build_task(**changes)
@@ -267,7 +280,7 @@ class MappingTests(unittest.TestCase):
 
     def test_unset_parameters_leave_flags_to_the_tools(self):
         pair = replace(PAIR, adapters=Adapters(r2="TTGA"))
-        task = align_reads(sample_name="Sample A", reference=REFERENCE, fastq_pairs=[pair], image=IMAGE)
+        task = align_reads(sample_name="Sample_A", reference=REFERENCE, fastq_pairs=[pair], image=IMAGE)
         self.assertEqual(
             {name: target.spec for name, target in task.targets.items()},
             {name: target.spec for name, target in

@@ -109,7 +109,13 @@ class ReferenceBundle:
 
 
 def validate_sample(sample_name: str, fastq_pairs: Sequence[FastqPair]) -> tuple[FastqPair, ...]:
-    _sam_value(sample_name, "sample_name")
+    if not isinstance(sample_name, str) or not re.fullmatch(
+        r"[A-Za-z0-9][A-Za-z0-9._-]*", sample_name
+    ):
+        raise ValueError(
+            "sample_name must start with an ASCII letter or digit and contain only "
+            "ASCII letters, digits, periods, underscores, and hyphens"
+        )
     pairs = tuple(fastq_pairs)
     if not pairs:
         raise ValueError("A sample needs at least one FASTQ pair")
