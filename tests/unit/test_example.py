@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from gwflow_dna_read_alignment import ReadGroup
+from gwflow_bwa_mem_dna_alignment import ReadGroup
 
 
 EXAMPLE = Path(__file__).resolve().parents[2] / "example"

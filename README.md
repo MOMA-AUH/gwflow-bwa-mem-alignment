@@ -1,4 +1,4 @@
-# gwflow-dna-read-alignment
+# gwflow-bwa-mem-dna-alignment
 
 Trim and align paired-end, non-UMI DNA reads, then mark duplicates. Register one gwflow task per sample. Each task uses Cutadapt to trim adapters when supplied, aligns its read groups to a prepared reference with BWA-MEM2, and marks duplicates within each library with Samtools. It retains an indexed, coordinate-sorted CRAM 3.0 file.
 
@@ -10,7 +10,7 @@ For a published build, take `task_version`, `task_build`, and `gwflow_version` f
 
 ```bash
 conda install --override-channels -c MOMA-AUH -c gwforg -c conda-forge \
-    "gwflow=${gwflow_version}" "MOMA-AUH::gwflow-dna-read-alignment=${task_version}=${task_build}"
+    "gwflow=${gwflow_version}" "MOMA-AUH::gwflow-bwa-mem-dna-alignment=${task_version}=${task_build}"
 ```
 
 The published build records the exact alignment image. On the first preview or run, gwflow pulls the public image into its shared cache. Workers use the cached SIF. The default cache is `~/.cache/gwflow/images`. If that path is not shared, set `GWFLOW_IMAGE_CACHE` to a directory at the same path on the frontend and all workers. [Released build setup](docs/releasing.md#use-a-released-build)
@@ -26,7 +26,7 @@ python -m pip install --no-deps .
 In your workflow, call `align_reads` and register the result with your existing `gwf` workflow object. Register one task per sample. Your workflow supplies the sample name, a stable task key, and a result directory.
 
 ```python
-from gwflow_dna_read_alignment import DnaMappingParameters, align_reads
+from gwflow_bwa_mem_dna_alignment import DnaMappingParameters, align_reads
 
 parameters = DnaMappingParameters(bwa_batch_size=100_000_000)
 
@@ -132,7 +132,7 @@ conda run -p "$build_dir/tools" conda-build --no-anaconda-upload "${channels[@]}
     --output-folder "$build_dir/channel" "$build_dir/source/conda-recipe"
 conda create -y -p "$build_dir/env" --override-channels -c "file://$build_dir/channel" \
     -c MOMA-AUH -c gwforg -c conda-forge \
-    'python=3.12' 'gwflow=1.1.0' 'gwflow-dna-read-alignment=0.1.2=py_0'
+    'python=3.12' 'gwflow=1.1.0' 'gwflow-bwa-mem-dna-alignment=0.1.0=py_0'
 conda activate "$build_dir/env"
 ```
 

@@ -3,8 +3,8 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "gwflow-dna-read-alignment"
-version = "0.1.2"
+name = "gwflow-bwa-mem-dna-alignment"
+version = "0.1.0"
 description = "Paired-end DNA read trimming, alignment, and library-level duplicate marking for gwflow"
 readme = "README.md"
 license = "MIT"
@@ -16,7 +16,7 @@ dependencies = ["gwflow>=1.1.0,<2"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-gwflow_dna_read_alignment = ["image-manifest.json"]
+gwflow_bwa_mem_dna_alignment = ["image-manifest.json"]
 
 [project.urls]
-Repository = "https://github.com/MOMA-AUH/gwflow-dna-read-alignment"
+Repository = "https://github.com/MOMA-AUH/gwflow-bwa-mem-dna-alignment"

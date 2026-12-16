@@ -14,7 +14,7 @@ from urllib.request import Request, urlopen
 
 from runtime_image import REGISTRY, ROOT, SHA, checksum
 
-PACKAGE = "gwflow-dna-read-alignment"
+PACKAGE = "gwflow-bwa-mem-dna-alignment"
 ORG = "MOMA-AUH"
 MIN_GWFLOW = "1.1.0"
 
