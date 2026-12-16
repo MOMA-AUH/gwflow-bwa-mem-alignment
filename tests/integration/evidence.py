@@ -13,8 +13,8 @@ from assertions import alignment_command, image_command
 
 
 def build_evidence(work, image, lock):
-    package = "gwflow-bwa-mem-dna-alignment"
-    package_root = files("gwflow_bwa_mem_dna_alignment")
+    package = "gwflow-bwa-mem-alignment"
+    package_root = files("gwflow_bwa_mem_alignment")
     assert Path(package_root).resolve().is_relative_to(Path(sys.prefix).resolve()), package_root
     with image.open("rb") as stream:
         image_sha = hashlib.file_digest(stream, "sha256").hexdigest()
