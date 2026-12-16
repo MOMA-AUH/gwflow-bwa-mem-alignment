@@ -232,6 +232,13 @@ class MappingTests(unittest.TestCase):
             },
         )
 
+    def test_all_cram_writers_store_nm(self):
+        pair = FastqPair("r3", "r4", ReadGroup("lane2", "lib2", "ILLUMINA", "unit2"))
+        targets = build_task(fastq_pairs=[PAIR, pair]).targets
+        for name in ("map_pair_lane1", "mark_library_duplicates_lib1", "merge_libraries"):
+            with self.subTest(target=name):
+                self.assertIn("--output-fmt cram,version=3.0,store_nm=1", targets[name].spec)
+
     def test_effective_parameters_change_computation_commands(self):
         pair = replace(PAIR, adapters=Adapters(r2="TTGA"))
 

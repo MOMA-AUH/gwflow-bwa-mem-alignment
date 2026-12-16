@@ -38,8 +38,11 @@ def check_sample(work, image, key, read_groups, expected, duplicate_counts, trim
     with cram.open("rb") as stream:
         assert stream.read(6) == b"CRAM\x03\x00", cram
     assert (root / "alignment.cram.crai").stat().st_size > 0
-    cmd = alignment_command(work, image, "samtools", "view", "-h", "-T",
-                        "data/reference.fa", str(cram.relative_to(work)), "chrSynthetic:1-4096")
+    # Default CRAM decoding can reconstruct missing NM tags from the reference.
+    cmd = alignment_command(
+        work, image, "samtools", "view", "-h", "--input-fmt-option", "decode_md=0",
+        "-T", "data/reference.fa", str(cram.relative_to(work)), "chrSynthetic:1-4096",
+    )
     sam = subprocess.check_output(cmd, text=True)
     assert any(line.startswith("@HD\t") and "SO:coordinate" in line.split("\t")
                for line in sam.splitlines()), "Missing coordinate sort order in @HD"
@@ -58,6 +61,7 @@ def check_sample(work, image, key, read_groups, expected, duplicate_counts, trim
         flags = int(raw_flags)
         assert contig == "chrSynthetic" and fields[6] == "=", line
         assert flags & 1 and not flags & (4 | 8 | 256 | 512 | 2048), line
+        assert any(re.fullmatch(r"NM:i:[0-9]+", field) for field in fields[11:]), line
         assert bool(flags & 64) != bool(flags & 128), line
         mate = 1 if flags & 64 else 2
         assert bool(flags & 16) == (mate == 2), line

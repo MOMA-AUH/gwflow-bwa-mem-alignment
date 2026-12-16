@@ -86,6 +86,13 @@ Each read group streams through dnaio, Cutadapt, BWA-MEM2, Samtools fixmate, and
 | `markdup.<LB>` | `reports/<encoded LB>.markdup.json` for each library |
 | `trim.<ID>` | `reports/<encoded ID>.cutadapt.txt` for each read group with a supplied adapter |
 
+Since v0.1.1, the CRAM stores the `NM` edit distance tag on mapped reads. This lets downstream readers use the tag without reconstructing it from the reference. To count mapped records missing a stored tag, disable tag reconstruction when reading the CRAM. The expected count is zero.
+
+```bash
+samtools view -T reference.fa --input-fmt-option decode_md=0 \
+    -F 4 -c -e '!exists([NM])' alignment.cram
+```
+
 Use the output names to pass results downstream. The integration workflow stages both retained alignment files and runs a regional query after mapping intermediates are cleaned. [Downstream example](tests/integration/workflow.py)
 
 Mapping targets use the read-group ID. In the example, lane `L001` on two flowcells produces `map_pair_sample1.lib1.FC101.L001` and `map_pair_sample1.lib1.FC202.L001`. Both belong to `lib1`, so they share one `mark_library_duplicates_lib1` target.
@@ -132,7 +139,7 @@ conda run -p "$build_dir/tools" conda-build --no-anaconda-upload "${channels[@]}
     --output-folder "$build_dir/channel" "$build_dir/source/conda-recipe"
 conda create -y -p "$build_dir/env" --override-channels -c "file://$build_dir/channel" \
     -c MOMA-AUH -c gwforg -c conda-forge \
-    'python=3.12' 'gwflow=1.1.0' 'gwflow-bwa-mem-alignment=0.1.0=py_0'
+    'python=3.12' 'gwflow=1.1.0' 'gwflow-bwa-mem-alignment=0.1.1=py_0'
 conda activate "$build_dir/env"
 ```
 
