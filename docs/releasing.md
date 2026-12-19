@@ -4,7 +4,7 @@ The version in `pyproject.toml` sets the package version and its matching releas
 
 ## Prepare access
 
-Enable Actions for the repository. Keep the default workflow token read-only. Protect the default branch and require the GitHub Actions check named `mapping-ci`. Apply the update and deletion rules to `v*` tags. Grant tag creation only to authorized maintainers through the organization's release process.
+Enable Actions for the repository. Keep the default workflow token read-only. Protect the default branch and require the GitHub Actions check named `gwflow-ci`. Apply the update and deletion rules to `v*` tags. Grant tag creation only to authorized maintainers through the organization's release process.
 
 Give GitHub Actions in this repository access to the GHCR package `gwflow-bwa-mem-alignment` in the MOMA-AUH organization. The image upload job requests `packages: write`. The release image lookup job requests `packages: read`. Keep the `build-<fingerprint>` tags and their manifests while any supported Conda build references their digests. MOMA-AUH allows public packages. Verify visibility on the first push. If GitHub reports a private package, review its contents before changing visibility to **Public** in the package settings. The change applies to all versions and cannot be reversed. Rerun the failed jobs after confirming anonymous access.
 
@@ -57,7 +57,7 @@ Pull requests, including forks and Dependabot, look up the public GHCR manifest 
 
 Both paths compare the embedded definition, run the Apptainer tests, and check every embedded lock and installed package hash. CI then builds the noarch Conda package and runs installed unit and integration tests in a fresh environment for gwflow 1.1.0 and the latest stable 1.x, once each.
 
-After a merge, the push run can reuse a successful pull request run. It compares Git tree hashes, which identify the files and paths in each checkout. If the hashes match and the test evidence is available, the push run links to the pull request run in its summary. Otherwise, it runs the full qualification. The release guard still requires a successful `mapping-ci` check on the default-branch push run for the tagged commit.
+After a merge, the push run can reuse a successful pull request run. It compares Git tree hashes, which identify the files and paths in each checkout. If the hashes match and the test evidence is available, the push run links to the pull request run in its summary. Otherwise, it runs the full qualification. The release guard requires a successful `gwflow-ci` check on the default-branch push run for the tagged commit.
 
 ## Follow the publication
 

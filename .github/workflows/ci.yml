@@ -67,6 +67,17 @@ jobs:
             ${{ runner.temp }}/test-*/fixture/fixture-evidence.json
           if-no-files-found: error
 
+  gwflow-ci:
+    if: always()
+    needs: qualify
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require all qualification steps to succeed
+        env:
+          QUALIFICATION: ${{ needs.qualify.result }}
+        run: test "$QUALIFICATION" = success
+
+  # Keep the existing required check until branch protection requires gwflow-ci.
   mapping-ci:
     if: always()
     needs: qualify

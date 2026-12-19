@@ -140,11 +140,11 @@ def guard():
                 or run["conclusion"] != "success" or run["head_repository"]["full_name"] != env["GITHUB_REPOSITORY"]):
             continue
         jobs = pages(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs", "jobs")
-        if any(job["name"] == "mapping-ci" and job["conclusion"] == "success" for job in jobs):
+        if any(job["name"] == "gwflow-ci" and job["conclusion"] == "success" for job in jobs):
             ci_run = run["id"]
             break
     if not ci_run:
-        raise ValueError("Missing successful default-branch push CI and mapping-ci for the tagged commit")
+        raise ValueError("Missing successful default-branch push CI and gwflow-ci for the tagged commit")
     with open(env["GITHUB_OUTPUT"], "a") as out:
         print(f"ci={ci_run}", file=out)
 
