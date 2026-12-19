@@ -12,14 +12,17 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 from urllib.error import HTTPError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTEXT = ROOT / "images/runtime"
 NAME = "moma-auh/gwflow-bwa-mem-alignment"
 REGISTRY = f"oras://ghcr.io/{NAME}"
+MANIFEST_TYPES = ("application/vnd.oci.image.manifest.v1+json",
+                  "application/vnd.docker.distribution.manifest.v2+json")
 BUILD_OPTIONS = ["--arch", "amd64", "--disable-cache"]
 SHA = r"[0-9a-f]{64}"
 
@@ -106,29 +109,79 @@ def fingerprint(inputs):
     return hashlib.sha256(json.dumps(inputs, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def resolve(tag):
+class NoRedirect(HTTPRedirectHandler):
+    # A redirected 404 is not a GHCR miss. Keep credentials on ghcr.io.
+    def redirect_request(self, *args):
+        return None
+
+
+urlopen = build_opener(NoRedirect).open
+
+
+def release_token():
     credentials = f"{os.environ['GITHUB_ACTOR']}:{os.environ['GH_TOKEN']}".encode()
     query = urlencode({"service": "ghcr.io", "scope": f"repository:{NAME}:pull"})
     token_request = Request(f"https://ghcr.io/token?{query}", headers={
         "Authorization": "Basic " + base64.b64encode(credentials).decode()})
     with urlopen(token_request, timeout=60) as response:
-        token = json.load(response)["token"]
+        if response.status != 200:
+            raise ValueError(f"Unexpected GHCR token status {response.status}")
+        data = json.load(response)
+    token = data.get("token") if isinstance(data, dict) else None
+    if not isinstance(token, str) or not token.strip():
+        raise ValueError("GHCR did not issue a pull token")
+    return token
+
+
+class Manifest(NamedTuple):
+    digest: str
+    sif_sha256: str
+    size: int
+
+
+def resolve(tag, *, anonymous=False):
+    # GHCR can deny scoped anonymous token requests before the first push.
+    # Use GHCR's public bearer (base64 of "A", also used by Homebrew) to
+    # query the manifest directly. A denial is never a cache miss.
+    token = "QQ==" if anonymous else release_token()
     request = Request(f"https://ghcr.io/v2/{NAME}/manifests/{tag}", headers={
-        "Accept": "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json",
+        "Accept": ", ".join(MANIFEST_TYPES),
         "Authorization": f"Bearer {token}"})
     try:
         with urlopen(request, timeout=60) as response:
-            digest = response.headers["Docker-Content-Digest"]
-            actual = "sha256:" + hashlib.sha256(response.read()).hexdigest()
+            if response.status != 200:
+                raise ValueError(f"Unexpected GHCR manifest status {response.status}")
+            media_type = response.headers.get("Content-Type", "").partition(";")[0].strip()
+            if media_type not in MANIFEST_TYPES:
+                raise ValueError(f"Unexpected GHCR manifest content type {media_type!r}")
+            digest = response.headers.get("Docker-Content-Digest")
+            body = response.read()
     except HTTPError as error:
-        if error.code == 404:
-            errors = json.load(error).get("errors", [])
-            if errors and all(row["code"] in {"MANIFEST_UNKNOWN", "NAME_UNKNOWN"} for row in errors):
-                return None
-        raise
-    if digest != actual:
+        if error.code != 404:
+            raise
+        try:
+            data = json.load(error)
+        except ValueError as exc:
+            raise ValueError("Unexpected non-JSON GHCR 404 response") from exc
+        errors = data.get("errors") if isinstance(data, dict) else None
+        if not (isinstance(errors, list) and errors
+                and all(isinstance(row, dict) and row.get("code") in ("MANIFEST_UNKNOWN", "NAME_UNKNOWN")
+                        for row in errors)):
+            error.add_note("GHCR did not confirm a missing manifest or repository")
+            raise
+        code = errors[0]["code"]
+        reason = "no image repository yet" if code == "NAME_UNKNOWN" else "no matching manifest"
+        print(f"GHCR returned {code} for {NAME}:{tag} ({reason})", flush=True)
+        return None
+    if digest != "sha256:" + hashlib.sha256(body).hexdigest():
         raise ValueError("GHCR manifest does not match the advertised digest")
-    return digest
+    # Apptainer publishes the SIF itself as the sole ORAS layer.
+    match json.loads(body):
+        case {"schemaVersion": 2, "layers": [{"mediaType": "application/vnd.sylabs.sif.layer.v1.sif",
+                                            "digest": str() as layer, "size": size}]}:
+            if type(size) is int and size > 0 and re.fullmatch("sha256:" + SHA, layer):
+                return Manifest(digest, layer.removeprefix("sha256:"), size)
+    raise ValueError("Expected a GHCR manifest with one SHA-256 SIF layer")
 
 
 def transfer(command, anonymous=False):
@@ -143,12 +196,14 @@ def transfer(command, anonymous=False):
         subprocess.run(["apptainer", *command], env=env, check=True)
 
 
-def pull(ref, path, expected=None, anonymous=False):
+def pull(ref, path, expected, anonymous=False, *, size=None):
     if not re.fullmatch(re.escape(REGISTRY) + "@sha256:" + SHA, ref):
         raise ValueError(f"Expected immutable registry reference: {ref}")
     transfer(["pull", "--disable-cache", str(path), ref], anonymous)
-    if expected and checksum(path) != expected:
-        raise ValueError("Downloaded SIF differs from the tested bytes")
+    if size is not None and path.stat().st_size != size:
+        raise ValueError("Downloaded SIF size differs from the GHCR manifest")
+    if checksum(path) != expected:
+        raise ValueError("Downloaded SIF has a different SHA-256 checksum")
     test_image(path)
 
 
@@ -188,42 +243,51 @@ def verify(directory):
 
 def prepare(directory, ci=False):
     image = directory / "runtime.sif"
-    if (directory / "candidate.json").exists():
-        verify(directory)
+    if not ci and (directory / "candidate.json").exists():
+        saved = verify(directory)
         test_image(image)
+        print(f"Reused verified release candidate for build-{saved['fingerprint']}")
         return
     directory.mkdir(exist_ok=True, parents=True)
     inputs = image_inputs(build_tools())
     key = fingerprint(inputs)
-    digest = None if ci else resolve("build-" + key)
-    if digest:
-        pull(f"{REGISTRY}@{digest}", image)
+    tag = "build-" + key
+    print(f"Looking up {REGISTRY}:{tag}", flush=True)
+    manifest = resolve(tag, anonymous=ci)
+    if manifest is not None:
+        ref = f"{REGISTRY}@{manifest.digest}"
+        pull(ref, image, manifest.sif_sha256, anonymous=ci, size=manifest.size)
+        print(f"Reused verified SIF {ref} matching {tag}")
     else:
         subprocess.run(["sudo", "apptainer", "build", *BUILD_OPTIONS, str(image), "Apptainer.def"],
                        cwd=CONTEXT, check=True)
         test_image(image)
+        print(f"Built and verified local SIF for missing {tag}")
     saved = {"commit": os.environ["GITHUB_SHA"], "inputs": inputs, "fingerprint": key,
-             "sif_sha256": checksum(image), "cache_digest": digest}
+             "sif_sha256": manifest.sif_sha256 if manifest else checksum(image),
+             "cache_digest": manifest.digest if manifest else None}
     (directory / "candidate.json").write_text(json.dumps(saved, indent=2) + "\n")
 
 
 def publish(directory):
     saved = verify(directory)
     tag = "build-" + saved["fingerprint"]
-    digest = resolve(tag)
-    if saved["cache_digest"] and digest != saved["cache_digest"]:
+    manifest = resolve(tag)
+    if saved["cache_digest"] and (manifest is None or manifest.digest != saved["cache_digest"]):
         raise ValueError("The cached image fingerprint now resolves to a different manifest")
-    if digest is None:
+    if manifest is None:
         transfer(["push", str(directory / "runtime.sif"), f"{REGISTRY}:{tag}"])
-        digest = resolve(tag)
-    ref = f"{REGISTRY}@{digest}"
+        manifest = resolve(tag)
+    if manifest is None or manifest.sif_sha256 != saved["sif_sha256"]:
+        raise ValueError("GHCR fingerprint does not identify the tested SIF")
+    ref = f"{REGISTRY}@{manifest.digest}"
     package = subprocess.check_output([
         "gh", "api", "orgs/MOMA-AUH/packages/container/gwflow-bwa-mem-alignment"], text=True)
     visibility = json.loads(package)["visibility"]
     if visibility != "public":
         raise ValueError(f"Release images must be public. GHCR reports {visibility!r} for {NAME}.")
     with tempfile.TemporaryDirectory() as temp:
-        pull(ref, Path(temp) / "anonymous.sif", saved["sif_sha256"], anonymous=True)
+        pull(ref, Path(temp) / "anonymous.sif", saved["sif_sha256"], anonymous=True, size=manifest.size)
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
         print(f"image_ref={ref}\nsif_sha={saved['sif_sha256']}\nfingerprint={saved['fingerprint']}", file=out)
 

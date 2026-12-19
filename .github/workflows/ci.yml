@@ -39,7 +39,7 @@ jobs:
         if: steps.reuse.outputs.run_id == ''
         with:
           conda: 'true'
-      - name: Build and verify the locked SIF
+      - name: Reuse the matching public SIF or build on a confirmed miss, then verify
         if: steps.reuse.outputs.run_id == ''
         run: python3 scripts/runtime_image.py ci "$RUNNER_TEMP/image"
       - name: Build the noarch package from the checked-out files
