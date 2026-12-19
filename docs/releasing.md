@@ -4,9 +4,9 @@ The version in `pyproject.toml` sets the package version and its matching releas
 
 ## Prepare access
 
-Enable Actions for the repository. Keep the default workflow token read-only. Protect the default branch and require the GitHub Actions check named `mapping-ci`. Apply the update and deletion rules to `v*` tags. Grant tag creation only to authorized maintainers through the organization's release process.
+Enable Actions for the repository. Keep the default workflow token read-only. Protect the default branch and require the GitHub Actions check named `gwflow-ci`. Apply the update and deletion rules to `v*` tags. Grant tag creation only to authorized maintainers through the organization's release process.
 
-Give GitHub Actions in this repository access to the GHCR package `gwflow-bwa-mem-alignment` in the MOMA-AUH organization. The image upload job requests `packages: write`. The image lookup job requests `packages: read`. Keep the `build-<fingerprint>` tags and their manifests while any supported Conda build references their digests. MOMA-AUH allows public packages. Verify visibility on the first push. If GitHub reports a private package, review its contents before changing visibility to **Public** in the package settings. The change applies to all versions and cannot be reversed. Rerun the failed jobs after confirming anonymous access.
+Give GitHub Actions in this repository access to the GHCR package `gwflow-bwa-mem-alignment` in the MOMA-AUH organization. The image upload job requests `packages: write`. The release image lookup job requests `packages: read`. Keep the `build-<fingerprint>` tags and their manifests while any supported Conda build references their digests. MOMA-AUH allows public packages. Verify visibility on the first push. If GitHub reports a private package, review its contents before changing visibility to **Public** in the package settings. The change applies to all versions and cannot be reversed. Rerun the failed jobs after confirming anonymous access.
 
 Configure the GitHub environment `anaconda-release` to allow deployments only from tags matching `v*`. Store `ANACONDA_API_TOKEN` as a GitHub Actions repository secret. Give the token upload access for the mapping package in the MOMA-AUH Anaconda.org channel. The Conda upload job uses the environment and reads the repository secret. The release notes job requests `contents: write`.
 
@@ -34,7 +34,7 @@ or `rcN` suffix, an optional `.devN`, or just `.devN`. Examples include
 `v0.1.1rc1` and `v0.2.0a1.dev2`. GitHub marks these as prereleases, so they
 do not advance the final release baseline.
 
-Pull request CI checks changes to the package version before building the
+Pull request CI checks changes to the package version before preparing the
 image. The release workflow checks again when the protected tag is pushed.
 A failed lookup stops the check. Resolve the error before tagging.
 
@@ -47,15 +47,23 @@ A failed lookup stops the check. Resolve the error before tagging.
 4. Wait for the default-branch push run of `ci.yml` to complete successfully.
 5. When authorized to publish, tag that commit with `v` followed by the exact package version.
 
-CI builds the locked SIF and a noarch Conda package. It runs both installed test suites in a fresh environment for each selected gwflow version. The list of versions contains 1.1.0 and the latest stable 1.x in the channel, once each.
+CI and releases use the same `build-<fingerprint>` tag. The fingerprint covers the pinned base, platform, image definition, files and modes under `images/runtime/`, environment locks, build options, and image tools. Changes confined to Task code or the package version preserve the fingerprint.
 
-After a merge, the push run can reuse a successful pull request run. It compares Git tree hashes, which identify the files and paths in each checkout. If the hashes match and the test evidence is available, the push run links to the pull request run in its summary. Otherwise, it runs the full qualification. The release guard still requires a successful `mapping-ci` check on the default-branch push run for the tagged commit.
+Pull requests, including forks and Dependabot, look up the public GHCR manifest anonymously. CI uses GHCR's public bearer (`QQ==`) for this request because a repository-scoped anonymous token request can fail before the first push. The image step needs no GitHub credentials or package permissions.
+
+- **Reused verified SIF** means the manifest matched the fingerprint. The script checks the manifest digest against the response bytes, pulls by immutable digest with caching disabled, and checks the SIF size and SHA-256 against its layer.
+- **Built and verified local SIF** follows a manifest HTTP 404 with only `MANIFEST_UNKNOWN` or `NAME_UNKNOWN` errors. This also covers a new package before its first publication. Only the release workflow publishes, so an unpublished fingerprint can require another local build in a later run.
+- Authentication errors, network failures, unexpected responses, and verification failures stop the job. Check GHCR visibility and the logged fingerprint before retrying.
+
+Both paths compare the embedded definition, run the Apptainer tests, and check every embedded lock and installed package hash. CI then builds the noarch Conda package and runs installed unit and integration tests in a fresh environment for gwflow 1.1.0 and the latest stable 1.x, once each.
+
+After a merge, the push run can reuse a successful pull request run. It compares Git tree hashes, which identify the files and paths in each checkout. If the hashes match and the test evidence is available, the push run links to the pull request run in its summary. Otherwise, it runs the full qualification. The release guard requires a successful `gwflow-ci` check on the default-branch push run for the tagged commit.
 
 ## Follow the publication
 
 The workflow serializes releases and allows the active release to finish. GitHub queues up to 100 pending releases in this group. [GitHub concurrency documentation](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 
-The build fingerprint includes the pinned base, platform, image definition, copied files, every environment lock, build options, and image tools. The fingerprint stays the same when only the package version changes. A registry lookup must return a specific missing-manifest or missing-name response before the workflow builds. If the registry has the image, the workflow pulls it by digest. In both cases, Apptainer runs the image tests. The release script compares each embedded lock with its source and checks the installed package filenames and SHA-256 records for that environment.
+The release workflow uses authenticated GHCR lookup and the same image checks as CI.
 
 The image upload job checks the fingerprint tag again. It publishes the tested SIF through Apptainer ORAS transport on a miss. Before the Conda build starts, the image upload job checks that GHCR reports public visibility. It pulls the digest with an empty cache and no credentials, compares the SIF checksum, and tests the pulled file. The manifest digest identifies the registry object. The SIF SHA-256 identifies the local file. [Apptainer registry guide](https://apptainer.org/docs/user/latest/registry.html)
 

@@ -96,6 +96,26 @@ class ReleaseTests(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
+    def test_guard_requires_successful_gwflow_ci_on_the_tagged_commit(self):
+        source = os.environ["GITHUB_SHA"]
+        repo = f"{release.ORG}/{release.PACKAGE}"
+        output = self.work / "outputs"
+        env = dict(DEFAULT_BRANCH="master", GITHUB_REPOSITORY=repo, PROTECTED="true",
+                   GITHUB_REF="refs/tags/" + os.environ["GITHUB_REF_NAME"], GITHUB_OUTPUT=str(output))
+        run = dict(id=19, run_attempt=1, head_sha=source, head_branch="master", event="push",
+                   conclusion="success", head_repository={"full_name": repo})
+        with (patch.dict(os.environ, env), patch.object(release, "check_next_release"),
+              patch.object(subprocess, "check_output", return_value=source), patch.object(subprocess, "run")):
+            for name, result in (("mapping-ci", "success"), ("gwflow-ci", "failure"), ("gwflow-ci", "skipped")):
+                with (self.subTest(name=name, result=result),
+                      patch.object(release, "pages", side_effect=[[run], [{"name": name, "conclusion": result}]]),
+                      self.assertRaisesRegex(ValueError, "gwflow-ci")):
+                    release.guard()
+            self.assertFalse(output.exists())
+            with patch.object(release, "pages", side_effect=[[run], [{"name": "gwflow-ci", "conclusion": "success"}]]):
+                release.guard()
+            self.assertEqual(output.read_text(), "ci=19\n")
+
     def test_guard_rejects_skipped_versions_before_publication(self):
         env = dict(DEFAULT_BRANCH="master", GITHUB_REPOSITORY=f"{release.ORG}/{release.PACKAGE}",
                    GITHUB_REF_NAME="v0.1.4", GITHUB_REF="refs/tags/v0.1.4", PROTECTED="true")
@@ -226,9 +246,10 @@ directory.mkdir(parents=True)
                              (401, "UNAUTHORIZED"), (403, "DENIED"), (429, "TOOMANYREQUESTS"), (500, "UNKNOWN")]:
             with self.subTest(status=status, code=code):
                 token = io.BytesIO(b'{"token":"fixture"}')
+                token.status = 200
                 error = HTTPError("https://registry.invalid", status, "", {},
                                   io.BytesIO(json.dumps({"errors": [{"code": code}]}).encode()))
-                with patch.object(runtime_image, "urlopen", side_effect=[token, error]):
+                with patch.object(runtime_image, "urlopen", side_effect=[token, error]), redirect_stdout(io.StringIO()):
                     if code in {"MANIFEST_UNKNOWN", "NAME_UNKNOWN"}:
                         self.assertIsNone(runtime_image.resolve("build-test"))
                     else:
@@ -242,7 +263,7 @@ directory.mkdir(parents=True)
         output = self.work / "outputs"
         with (
             patch.object(runtime_image, "verify", return_value=saved),
-            patch.object(runtime_image, "resolve", return_value=digest),
+            patch.object(runtime_image, "resolve", return_value=runtime_image.Manifest(digest, "2" * 64, 10)),
             patch.object(subprocess, "check_output") as package,
             patch.object(runtime_image, "pull") as pull,
             patch.dict(os.environ, GITHUB_OUTPUT=str(output)),
@@ -260,7 +281,7 @@ directory.mkdir(parents=True)
             self.assertFalse(output.exists())
             pull.reset_mock(side_effect=True)
             runtime_image.publish(self.work)
-            pull.assert_called_once_with(ref, unittest.mock.ANY, saved["sif_sha256"], anonymous=True)
+            pull.assert_called_once_with(ref, unittest.mock.ANY, saved["sif_sha256"], anonymous=True, size=10)
             self.assertIn(f"image_ref={ref}", output.read_text().splitlines())
 
     def test_saved_package_is_bound_to_commit_image_and_tested_bytes(self):
