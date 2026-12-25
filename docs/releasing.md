@@ -55,7 +55,7 @@ Pull requests, including forks and Dependabot, look up the public GHCR manifest 
 - **Built and verified local SIF** follows a manifest HTTP 404 with only `MANIFEST_UNKNOWN` or `NAME_UNKNOWN` errors. This also covers a new package before its first publication. Only the release workflow publishes, so an unpublished fingerprint can require another local build in a later run.
 - Authentication errors, network failures, unexpected responses, and verification failures stop the job. Check GHCR visibility and the logged fingerprint before retrying.
 
-Both paths compare the embedded definition, run the Apptainer tests, and check every embedded lock and installed package hash. CI then builds the noarch Conda package and runs installed unit and integration tests in a fresh environment for gwflow 1.1.0 and the latest stable 1.x, once each.
+Both paths compare the embedded definition, run the Apptainer tests, and check every embedded lock and installed package hash. CI then builds the noarch Conda package and runs installed unit and integration tests in a fresh environment for gwflow 1.2.1 and the latest stable 1.x, once each.
 
 After a merge, the push run can reuse a successful pull request run. It compares Git tree hashes, which identify the files and paths in each checkout. If the hashes match and the test evidence is available, the push run links to the pull request run in its summary. Otherwise, it runs the full qualification. The release guard requires a successful `gwflow-ci` check on the default-branch push run for the tagged commit.
 

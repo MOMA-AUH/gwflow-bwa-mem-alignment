@@ -6,5 +6,5 @@ channels:
   - nodefaults
 dependencies:
   - python=3.12
-  - gwflow=1.1.0
+  - gwflow=1.2.1
   - conda-build
