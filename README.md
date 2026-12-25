@@ -4,7 +4,7 @@ Trim and align paired-end, non-UMI DNA reads, then mark duplicates. Register one
 
 ## Install for a workflow
 
-Install the package in the Python 3.12 environment that runs your workflow. It requires gwflow 1.1.0 or later in the 1.x series. Use native Apptainer on x86-64 Linux.
+Install the package in the Python 3.12 environment that runs your workflow. It requires gwflow 1.2.1 or later in the 1.x series. Use native Apptainer on x86-64 Linux.
 
 For a published build, take `task_version`, `task_build`, and `gwflow_version` from the GitHub release notes. Set these variables in Bash. Then install the package in your active workflow environment.
 
@@ -141,7 +141,7 @@ conda run -p "$build_dir/tools" conda-build --no-anaconda-upload "${channels[@]}
     --output-folder "$build_dir/channel" "$build_dir/source/conda-recipe"
 conda create -y -p "$build_dir/env" --override-channels -c "file://$build_dir/channel" \
     -c MOMA-AUH -c gwforg -c conda-forge \
-    'python=3.12' 'gwflow=1.1.0' 'gwflow-bwa-mem-alignment=0.1.2=py_0'
+    'python=3.12' 'gwflow=1.2.1' 'gwflow-bwa-mem-alignment=0.1.2=py_0'
 conda activate "$build_dir/env"
 ```
 

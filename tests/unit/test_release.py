@@ -355,5 +355,5 @@ directory.mkdir(parents=True)
                 with redirect_stdout(io.StringIO()) as output:
                     release.versions()
                 return output.getvalue().splitlines()
-        self.assertEqual(selected(["1.0.0", "1.1.0", "1.2.0rc1", "2.0.0"]), ["1.1.0"])
-        self.assertEqual(selected(["1.1.0", "1.10.0", "1.9.0", "1.12.0.dev1"]), ["1.1.0", "1.10.0"])
+        self.assertEqual(selected(["1.2.0", "1.2.1", "1.3.0rc1", "2.0.0"]), ["1.2.1"])
+        self.assertEqual(selected(["1.2.1", "1.10.0", "1.9.0", "1.12.0.dev1"]), ["1.2.1", "1.10.0"])

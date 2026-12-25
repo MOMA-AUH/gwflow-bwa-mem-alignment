@@ -16,7 +16,7 @@ from runtime_image import REGISTRY, ROOT, SHA, checksum
 
 PACKAGE = "gwflow-bwa-mem-alignment"
 ORG = "MOMA-AUH"
-MIN_GWFLOW = "1.1.0"
+MIN_GWFLOW = "1.2.1"
 
 
 # Keep the version policy in sync with gwflow/tests/check_release_version.py.
