@@ -20,6 +20,31 @@ import release
 
 
 class ReleaseVersionTests(unittest.TestCase):
+    def test_change_advice_preserves_prerelease_and_is_nonblocking(self):
+        for change, requested, suggested in (
+            ("maintenance", "v0.8.0", "v0.7.3"),
+            ("new-tool", "v0.7.3rc1", "v0.8.0rc1"),
+            ("tool-upgrade", "v0.7.3", "v0.8.0"),
+            ("major", "v0.8.0", "v1.0.0"),
+        ):
+            with self.subTest(change=change), patch.object(
+                release, "api", return_value={"tag_name": "v0.7.2"}
+            ), patch("sys.stderr", new_callable=io.StringIO) as errors:
+                release.check_next_release(requested, change=change)
+                self.assertIn("Warning", errors.getvalue())
+                self.assertIn(requested, errors.getvalue())
+                self.assertIn(suggested, errors.getvalue())
+
+    def test_change_advice_keeps_the_consecutive_guard(self):
+        with patch.object(release, "api", return_value={"tag_name": "v0.7.2"}), \
+             patch("sys.stderr", new_callable=io.StringIO) as errors:
+            release.check_next_release("v0.8.0")
+            release.check_next_release("v0.7.3", change="maintenance")
+            release.check_next_release("v0.8.0", change="new-tool")
+            with self.assertRaises(ValueError):
+                release.check_next_release("v0.9.0", change="new-tool")
+            self.assertEqual(errors.getvalue(), "")
+
     def test_accepts_one_increment_and_resets_lower_components(self):
         for latest, requested in (
             ("v1.2.3", "v1.2.4"), ("v1.2.3", "v1.3.0"), ("v1.2.3", "v2.0.0"),
