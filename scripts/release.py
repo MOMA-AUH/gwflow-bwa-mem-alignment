@@ -1,5 +1,6 @@
 """Validate release provenance and compare each published identity before reuse."""
 
+import argparse
 import hashlib
 import json
 import os
@@ -26,7 +27,11 @@ FINAL_TAG = rf"v{NUMBER}\.{NUMBER}\.{NUMBER}"
 RELEASE_TAG = rf"({FINAL_TAG})(?:(?:a|b|rc){NUMBER})?(?:\.dev{NUMBER})?"
 
 
-def check_release_version(latest, requested):
+# Index into the consecutive patch, minor, and major candidates below.
+CHANGE_COMPONENT = {"maintenance": 0, "new-tool": 1, "tool-upgrade": 1, "major": 2}
+
+
+def check_release_version(latest, requested, *, change=None):
     if not re.fullmatch(FINAL_TAG, latest):
         raise ValueError(f"Expected a canonical published final tag, got {latest!r}")
     major, minor, patch = map(int, latest[1:].split("."))
@@ -34,6 +39,11 @@ def check_release_version(latest, requested):
     candidate = re.fullmatch(RELEASE_TAG, requested)
     if candidate is None or candidate[1] not in allowed:
         raise ValueError(f"{requested!r} cannot follow {latest}. Next release versions are {', '.join(allowed)}.")
+    if change is not None:
+        suggested = allowed[CHANGE_COMPONENT[change]] + requested[len(candidate[1]):]
+        if suggested != requested:
+            print(f"Warning: {change} normally follows {latest} with {suggested}. "
+                  f"Review the requested tag {requested}.", file=sys.stderr)
 
 
 def api(path, missing=False):
@@ -62,10 +72,10 @@ def pages(path, key, **filters):
     raise ValueError(f"Too many pages: {path}")
 
 
-def check_next_release(tag):
+def check_next_release(tag, *, change=None):
     latest = api("releases/latest", missing=True)
     if latest is not None:
-        check_release_version(latest["tag_name"], tag)
+        check_release_version(latest["tag_name"], tag, change=change)
         return
     # A missing latest release alone cannot distinguish a new package from a failed lookup.
     if any(not row["draft"] and not row["prerelease"] for row in pages("releases", None)):
@@ -305,13 +315,15 @@ if __name__ == "__main__":
     elif action == "check-version-change":
         check_version_change()
     elif action == "check-version":
-        if len(args) != 1:
-            sys.exit("Usage: python3 scripts/release.py check-version vX.Y.Z")
+        parser = argparse.ArgumentParser(prog="python3 scripts/release.py check-version")
+        parser.add_argument("tag", metavar="vX.Y.Z")
+        parser.add_argument("--change", choices=CHANGE_COMPONENT, help="Advise on the version component")
+        options = parser.parse_args(args)
         try:
-            check_next_release(args[0])
+            check_next_release(options.tag, change=options.change)
         except (ValueError, URLError) as error:
             sys.exit(str(error))
-        print(f"Allowed release tag: {args[0]}")
+        print(f"Allowed release tag: {options.tag}")
     elif action == "reuse-pr-ci":
         reuse_pr_ci()
     elif action == "saved":

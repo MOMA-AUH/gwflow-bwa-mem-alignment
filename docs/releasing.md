@@ -12,6 +12,34 @@ Configure the GitHub environment `anaconda-release` to allow deployments only fr
 
 The hosted Ubuntu jobs install native x86-64 Apptainer. They need access to GitHub, GHCR, Docker Hub, and the Conda channels. They use synthetic reads and references. Each worker process uses a SIF file staged on its host.
 
+## Choose the version component
+
+Use the change since the last published final release to choose which
+component of `vX.Y.Z` to increment. If several descriptions apply, use
+the highest applicable component.
+
+| Change | Increment | `--change` |
+| --- | --- | --- |
+| First stable release or major redesign | X | `major` |
+| Add a distinct analysis tool to a composite workflow | Y | `new-tool` |
+| Upgrade the analysis application wrapped by a standalone package | Y | `tool-upgrade` |
+| Change an existing tool's use, parameters, tasks, retained outputs, dependency pins, or bug fixes | Z | `maintenance` |
+
+For example, adding LINX to a workflow advances `v0.6.1` to `v0.7.0`.
+Adding a germline task for the same LINX application advances `v0.7.0`
+to `v0.7.1`. Upgrading the underlying LINX application increments Y
+in the standalone wrapper. Updating the workflow's wrapper pin increments Z.
+
+Include the change type in the preflight to get a warning and a suggested
+tag when the proposed component differs. The check relies on your
+classification. A warning leaves the requested tag unchanged. The existing
+consecutive-version guard still rejects invalid jumps. For a first release
+there is no previous component to compare.
+
+```bash
+python3 scripts/release.py check-version "$REQUESTED_TAG" --change maintenance
+```
+
 ## Check the version before preparing a release
 
 From the package repository, run the read-only check with the proposed tag.
